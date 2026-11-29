@@ -27,7 +27,9 @@ export const showAllEvents = persisted('showAllEvents', true, {
 	storage: 'session'
 });
 
-export const lastAccordionItem = persisted('lastAccordionItem', ['compliance', 'organization', 'governance', 'metrology']);
+export const lastAccordionItem = persisted<string[]>('lastAccordionItem', [], {
+	storage: 'session'
+});
 
 const expandedNodes: TreeViewNode[] = [];
 

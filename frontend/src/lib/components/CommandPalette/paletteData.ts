@@ -11,6 +11,10 @@ const flattenNavData = (navData) => {
 	// Handle potentially incomplete/malformed data
 	if (!navData?.items) return result;
 
+	for (const item of navData.topItems ?? []) {
+		result.push({ label: item.name, href: item.href });
+	}
+
 	for (const section of navData.items) {
 		if (!section.items) continue;
 

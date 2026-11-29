@@ -1,4 +1,24 @@
 export const navData = {
+	// Rendered right under Home, outside any section.
+	topItems: [
+		{
+			name: 'dashboards',
+			fa_icon: 'fa-solid fa-chart-bar',
+			href: '/dashboards',
+			permissions: ['view_dashboard']
+		},
+		{
+			name: 'reports',
+			fa_icon: 'fas fa-file-invoice',
+			href: '/reports',
+			permissions: [
+				'view_perimeter',
+				'view_riskscenario',
+				'view_referencecontrol',
+				'view_riskassessment'
+			]
+		}
+	],
 	items: [
 		{
 			name: 'compliance',
@@ -73,47 +93,13 @@ export const navData = {
 					name: 'userGroups',
 					fa_icon: 'fa-solid fa-users',
 					href: '/user-groups'
-				}
-			]
-		},
-		{
-			name: 'overview',
-			items: [
-				// {
-				// 	name: 'analytics',
-				// 	fa_icon: 'fa-solid fa-gauge',
-				// 	href: '/analytics',
-				// 	permissions: [
-				// 		'view_perimeter',
-				// 		'view_riskscenario',
-				// 		'view_referencecontrol',
-				// 		'view_assessment',
-				// 		'view_riskassessment'
-				// 	]
-				// },
+				},
 				{
-					name: 'reports',
-					fa_icon: 'fas fa-file-invoice',
-					href: '/reports',
-					permissions: [
-						'view_perimeter',
-						'view_riskscenario',
-						'view_referencecontrol',
-						'view_riskassessment'
-					]
+					name: 'responsibilityMatrices',
+					fa_icon: 'fa-solid fa-people-arrows',
+					href: '/responsibility-matrices',
+					permissions: ['view_responsibilitymatrix']
 				}
-				// {
-				// 	name: 'myAssignments',
-				// 	fa_icon: 'fa-solid fa-list-check',
-				// 	href: '/my-assignments',
-				// 	permissions: [
-				// 		'view_perimeter',
-				// 		'view_riskscenario',
-				// 		'view_referencecontrol',
-				// 		'view_assessment',
-				// 		'view_riskassessment'
-				// 	]
-				// }
 			]
 		},
 		// {
@@ -189,6 +175,12 @@ export const navData = {
 					name: 'incidents',
 					fa_icon: 'fa-solid fa-bug',
 					href: '/incidents'
+				},
+				{
+					name: 'dataWizard',
+					fa_icon: 'fa-solid fa-hat-wizard',
+					href: '/extra/data-wizard',
+					permissions: ['change_folder']
 				}
 			]
 		},
@@ -286,6 +278,12 @@ export const navData = {
 						'view_assetassessment',
 						'view_escalationthreshold'
 					]
+				},
+				{
+					name: 'workflows',
+					fa_icon: 'fa-solid fa-diagram-project',
+					href: '/workflows',
+					permissions: ['view_workflow']
 				}
 			]
 		},
@@ -332,17 +330,6 @@ export const navData = {
 			]
 		},
 		{
-			name: 'automation',
-			items: [
-				{
-					name: 'workflows',
-					fa_icon: 'fa-solid fa-diagram-project',
-					href: '/workflows',
-					permissions: ['view_workflow']
-				}
-			]
-		},
-		{
 			name: 'metrology',
 			items: [
 				{
@@ -356,12 +343,6 @@ export const navData = {
 					fa_icon: 'fa-solid fa-chart-line',
 					href: '/metric-instances',
 					permissions: ['view_metricinstance']
-				},
-				{
-					name: 'dashboards',
-					fa_icon: 'fa-solid fa-chart-bar',
-					href: '/dashboards',
-					permissions: ['view_dashboard']
 				}
 			]
 		},
@@ -421,23 +402,6 @@ export const navData = {
 					fa_icon: 'fa-solid fa-diagram-project',
 					href: '/projects',
 					permissions: ['view_project']
-				},
-				{
-					name: 'responsibilityMatrices',
-					fa_icon: 'fa-solid fa-people-arrows',
-					href: '/responsibility-matrices',
-					permissions: ['view_responsibilitymatrix']
-				}
-			]
-		},
-		{
-			name: 'extra',
-			items: [
-				{
-					name: 'dataWizard',
-					fa_icon: 'fa-solid fa-hat-wizard',
-					href: '/extra/data-wizard',
-					permissions: ['change_folder']
 				}
 			]
 		},
