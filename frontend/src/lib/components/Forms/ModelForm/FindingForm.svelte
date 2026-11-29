@@ -53,10 +53,17 @@
 
 	onMount(async () => {
 		if (!model.selectOptions) {
+			// The options route returns every value as a string; the schema wants numbers here.
+			const numeric = new Set(['priority', 'severity']);
 			const [status, priority, severity] = await Promise.all(
-				['status', 'priority', 'severity'].map((field) =>
-					fetch(`/findings/${field}`).then((r) => r.json())
-				)
+				['status', 'priority', 'severity'].map(async (field) => {
+					const options: { label: string; value: string }[] = await fetch(
+						`/findings/${field}`
+					).then((r) => r.json());
+					return numeric.has(field)
+						? options.map((o) => ({ ...o, value: parseInt(o.value) }))
+						: options;
+				})
 			);
 			selectOptions = { status, priority, severity };
 			model.selectOptions = selectOptions;
