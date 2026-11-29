@@ -6,46 +6,10 @@
 	import { Accordion } from '@skeletonlabs/skeleton-svelte';
 	import { page } from '$app/state';
 	import { canSeeNavItem } from '$lib/components/SideBar/navVisibility';
-	import { driverInstance } from '$lib/utils/stores';
+	import { driverInstance, lastAccordionItem } from '$lib/utils/stores';
 	import Anchor from '$lib/components/Anchor/Anchor.svelte';
 	import { safeTranslate } from '$lib/utils/i18n';
-
-	const user = page.data.user;
-
-	const items = navData.items
-		.map((item) => ({
-			...item,
-			items: item.items.filter((subItem) => canSeeNavItem(subItem, user))
-		}))
-		.filter((item) => item.items.length > 0);
-
-	import { lastAccordionItem } from '$lib/utils/stores';
-
-	// Ensure governance, risk and metrology are always expanded (persisted store may have old value without them)
-	if (!$lastAccordionItem.includes('governance')) {
-		$lastAccordionItem = [...$lastAccordionItem, 'governance'];
-	}
-	if (!$lastAccordionItem.includes('risk')) {
-		$lastAccordionItem = [...$lastAccordionItem, 'risk'];
-	}
-	if (!$lastAccordionItem.includes('automation')) {
-		$lastAccordionItem = [...$lastAccordionItem, 'automation'];
-	}
-	if (!$lastAccordionItem.includes('metrology')) {
-		$lastAccordionItem = [...$lastAccordionItem, 'metrology'];
-	}
-	if (!$lastAccordionItem.includes('thirdPartyCategory')) {
-		$lastAccordionItem = [...$lastAccordionItem, 'thirdPartyCategory'];
-	}
-	if (!$lastAccordionItem.includes('projectManagement')) {
-		$lastAccordionItem = [...$lastAccordionItem, 'projectManagement'];
-	}
-	if (!$lastAccordionItem.includes('operations')) {
-		$lastAccordionItem = [...$lastAccordionItem, 'operations'];
-	}
-	if (!$lastAccordionItem.includes('overview')) {
-		$lastAccordionItem = [...$lastAccordionItem, 'overview'];
-	}
+	import { onMount } from 'svelte';
 
 	interface Props {
 		sideBarVisibleItems: Record<string, boolean>;
@@ -53,29 +17,73 @@
 
 	let { sideBarVisibleItems }: Props = $props();
 
-	function lastAccordionItemOpened(value: string) {
-		lastAccordionItem.set(value);
-	}
+	const user = page.data.user;
 
-	function handleNavClick(item: any) {
-		lastAccordionItemOpened(item.name);
+	// undefined and true must be shown
+	const isFlagVisible = (name: string) => sideBarVisibleItems?.[name] !== false;
+	const isVisible = (item: { name: string }) => canSeeNavItem(item, user) && isFlagVisible(item.name);
+
+	const topItems = $derived(navData.topItems.filter(isVisible));
+
+	const items = $derived(
+		navData.items
+			.filter((section) => isFlagVisible(section.name))
+			.map((section) => ({ ...section, items: section.items.filter(isVisible) }))
+			.filter((section) => section.items.length > 0)
+	);
+
+	const isCurrentPath = (href: string) =>
+		page.url.pathname === href || page.url.pathname.startsWith(href + '/');
+
+	// Browser only and once: the store is shared by every request during SSR, and
+	// later navigation must leave the user's expanded sections alone.
+	onMount(() => {
+		const currentSection = items.find((section) =>
+			section.items.some((subItem) => isCurrentPath(subItem.href))
+		);
+		if (currentSection && !$lastAccordionItem.includes(currentSection.name)) {
+			$lastAccordionItem = [...$lastAccordionItem, currentSection.name];
+		}
+	});
+
+	function handleNavClick() {
 		setTimeout(() => {
 			$driverInstance?.moveNext();
 		}, 0);
 	}
+
+	const linkClass = (href: string) =>
+		`unstyled flex items-center gap-3 px-4 py-2.5 rounded-lg transition-all duration-150 ${
+			isCurrentPath(href)
+				? 'bg-[#0077CC] text-white font-medium'
+				: 'text-white/70 hover:bg-[#0077CC]/80 hover:text-white'
+		}`;
 </script>
 
 <nav class="grow scrollbar mt-2">
-	<!-- Standalone Home link -->
-	<Anchor
-		href="/recap"
-		breadcrumbAction="replace"
-		class="unstyled flex items-center gap-3 px-4 py-2.5 mb-2 rounded-lg transition-all duration-150 {page.url.pathname === '/recap' ? 'bg-[#0077CC] text-white font-medium' : 'text-white/70 hover:bg-[#0077CC]/80 hover:text-white'}"
-		data-testid="sidebar-home"
-	>
-		<i class="fa-solid fa-house w-4 text-center text-[13px] opacity-80"></i>
-		<span class="text-[13px] tracking-wide">{safeTranslate('home')}</span>
-	</Anchor>
+	<div class="space-y-0.5 mb-2">
+		<Anchor
+			href="/recap"
+			breadcrumbAction="replace"
+			class={linkClass('/recap')}
+			data-testid="sidebar-home"
+		>
+			<i class="fa-solid fa-house w-4 text-center text-[13px] opacity-80"></i>
+			<span class="text-[13px] tracking-wide">{safeTranslate('home')}</span>
+		</Anchor>
+		{#each topItems as item}
+			<Anchor
+				href={item.href}
+				breadcrumbAction="replace"
+				label={safeTranslate(item.name)}
+				class={linkClass(item.href)}
+				data-testid={'sidebar-' + item.name}
+			>
+				<i class="{item.fa_icon} w-4 text-center text-[13px] opacity-80"></i>
+				<span class="text-[13px] tracking-wide" id={item.name}>{safeTranslate(item.name)}</span>
+			</Anchor>
+		{/each}
+	</div>
 
 	<Accordion
 		spaceY="space-y-2"
@@ -107,25 +115,23 @@
 				/>
 			</svg>
 		{/snippet}
-		{#each items as item}
-			{#if sideBarVisibleItems && sideBarVisibleItems[item.name] !== false}
-				<Accordion.Item
-					id={item.name.toLowerCase().replace(' ', '-')}
-					onClick={() => handleNavClick(item)}
-					value={item.name}
-					controlHover="hover:bg-white/8"
-					controlPadding="py-2 px-2"
-					controlRounded="rounded-lg"
-					panelPadding="py-0 px-0"
-				>
-					{#snippet control()}
-						<SideBarCategory {item} />
-					{/snippet}
-					{#snippet panel()}
-						<SideBarItem item={item.items} {sideBarVisibleItems} />
-					{/snippet}
-				</Accordion.Item>
-			{/if}
+		{#each items as item (item.name)}
+			<Accordion.Item
+				id={item.name.toLowerCase().replace(' ', '-')}
+				onClick={handleNavClick}
+				value={item.name}
+				controlHover="hover:bg-white/8"
+				controlPadding="py-2 px-2"
+				controlRounded="rounded-lg"
+				panelPadding="py-0 px-0"
+			>
+				{#snippet control()}
+					<SideBarCategory {item} />
+				{/snippet}
+				{#snippet panel()}
+					<SideBarItem item={item.items} {sideBarVisibleItems} />
+				{/snippet}
+			</Accordion.Item>
 		{/each}
 	</Accordion>
 </nav>
