@@ -35,6 +35,7 @@
     .ctl-active { background: #DCFCE7; color: #15803D; }
     .ctl-other { background: #DBEAFE; color: #1D4ED8; }
     .code { font-weight: 700; color: #316FD3; white-space: nowrap; }
+    table.grid tr.group-row td { background: #EEF3FB; color: #192A44; border-top: 1px solid #C7D5EE; page-break-after: avoid; }
 
     .card { border: 1px solid #E2E8F0; border-left: 3px solid #CBD5E1; border-radius: 5px; padding: 0.18cm 0.3cm; margin-bottom: 0.2cm; page-break-inside: avoid; background: #FFFFFF; }
     .card.critical { border-left-color: #DC2626; }
@@ -138,20 +139,27 @@
     <div class="section">
         <h2 class="section-title"><span class="n">{{ section_numbers.findings|num }}.</span>{% trans "Findings" %}</h2>
         <p class="section-note">{% trans "Findings recorded in the follow-up module. Owner and ETA come from each finding's linked applied control." %}</p>
-        {% if findings %}
+        {% if follow_ups %}
         <table class="grid">
             <colgroup><col style="width: 15%"><col style="width: 61%"><col style="width: 11%"><col style="width: 13%"></colgroup>
             <thead><tr><th>ID</th><th>{% trans "Title" %}</th><th>{% trans "Severity" %}</th><th>{% trans "Status" %}</th></tr></thead>
+            {% for g in follow_ups %}
             <tbody>
-            {% for f in findings %}
+                <tr class="group-row">
+                    <td colspan="4"><span class="code">{{ g.ref_id }}</span> <strong dir="{{ g.name|text_dir }}">{{ g.name }}</strong>{% if g.is_binder %} <span class="badge">{% trans "Raised in this audit" %}</span>{% endif %}{% if g.status_label %} <span class="sev st-muted">{{ g.status_label }}</span>{% endif %} <span class="small">· {{ g.findings|length|num }} {% trans "findings" %}{% if g.due_date %} · {% trans "Due date" %} <span dir="{% num_dir %}">{{ g.due_date|num }}</span>{% endif %}</span></td>
+                </tr>
+            {% for f in g.findings %}
                 <tr>
                     <td class="code">{{ f.code }}</td>
                     <td class="strong" dir="{{ f.name|text_dir }}">{{ f.name }}</td>
                     <td><span class="sev sev-{{ f.severity_key }}">{{ f.severity_label }}</span></td>
                     <td><span class="sev st-{{ f.status_tone }}">{{ f.status_label }}</span></td>
                 </tr>
+            {% empty %}
+                <tr><td colspan="4" class="muted">{% trans "No findings recorded in this follow-up yet." %}</td></tr>
             {% endfor %}
             </tbody>
+            {% endfor %}
         </table>
 
         {% if detailed_findings %}
@@ -160,6 +168,7 @@
         <div class="card {{ f.severity_key }}">
             <div class="head"><span class="sev sev-{{ f.severity_key }}">{{ f.severity_label }}</span><span class="code">{{ f.code }}</span> <span dir="{{ f.name|text_dir }}">{{ f.name }}</span></div>
             <table>
+                <tr><td class="k">{% trans "Follow-up" %}</td><td dir="{{ f.follow_up|text_dir }}">{{ f.follow_up }}</td></tr>
                 <tr><td class="k">{% trans "Description" %}</td><td dir="{{ f.description|text_dir }}">{{ f.description|default:"—"|linebreaksbr }}</td></tr>
                 <tr><td class="k">{% trans "Requirement obs." %}</td><td>{% for r in f.requirements %}{{ r.ref_id }}: {% if r.observation %}{{ r.observation }} {% endif %}({{ r.abbr }}){% if not forloop.last %}; {% endif %}{% empty %}<span class="muted">—</span>{% endfor %}</td></tr>
                 <tr><td class="k">{% trans "Applied control" %}</td><td>{% for c in f.controls %}<div><strong>{{ c.name }}</strong> <span class="sev {% if c.status == 'active' %}ctl-active{% else %}ctl-other{% endif %}">{{ c.status_label }}</span> <span class="small">· {% trans "owner" %} {{ c.owners|join:", "|default:"—" }} · ETA <span dir="{% num_dir %}">{{ c.eta|num }}</span></span></div>{% empty %}<span class="muted">{% trans "None linked" %}</span>{% endfor %}</td></tr>

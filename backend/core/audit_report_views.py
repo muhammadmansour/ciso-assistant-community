@@ -17,7 +17,9 @@ from core.evidence_report_views import _assessment_choices
 from core.models import (
     AppliedControl,
     ComplianceAssessment,
+    Evidence,
     Finding,
+    FindingsAssessment,
     RequirementAssessment,
 )
 from core.nca_ecc_report_views import _accessible_ids
@@ -107,7 +109,7 @@ def _findings(assessment, user, ra_by_requirement, section_of):
         Finding.objects.filter(id__in=_accessible_ids(user, Finding))
         .filter(bound_here | unbound)
         .distinct()
-        .select_related("requirement_assessment")
+        .select_related("requirement_assessment", "findings_assessment")
         .prefetch_related(
             "evidences",
             Prefetch(
@@ -166,6 +168,8 @@ def _findings(assessment, user, ra_by_requirement, section_of):
                 "controls": [_control_item(c) for c in controls],
                 "evidence": evidence_names,
                 "href": f"/findings/{finding.id}",
+                "follow_up_id": str(finding.findings_assessment_id),
+                "follow_up": finding.findings_assessment.name,
             }
         )
 
@@ -174,6 +178,61 @@ def _findings(assessment, user, ra_by_requirement, section_of):
         item["code"] = item["ref_id"] or "—"
         item["label"] = item["ref_id"] or item["name"]
     return items
+
+
+def _follow_ups(assessment, user, findings, ra_by_requirement):
+    """Group the report's findings under their follow-up, so none is listed twice.
+
+    Follow-ups tied to this audit but still empty (a converted gap) are added too,
+    since they appear nowhere else in the report.
+    """
+    ra_ids = [entry["ra"].id for entry in ra_by_requirement.values()]
+    control_ids = list(
+        AppliedControl.objects.filter(requirement_assessments__in=ra_ids).values_list("id", flat=True)
+    )
+    evidence_ids = list(
+        Evidence.objects.filter(
+            Q(requirement_assessments__in=ra_ids) | Q(applied_controls__in=control_ids)
+        ).values_list("id", flat=True)
+    )
+    linked_here = (
+        Q(compliance_assessment=assessment)
+        | Q(source="requirement", source_object_id__in=ra_ids)
+        | Q(source="control", source_object_id__in=control_ids)
+        | Q(source="evidence", source_object_id__in=evidence_ids)
+    )
+    follow_ups = (
+        FindingsAssessment.objects.filter(id__in=_accessible_ids(user, FindingsAssessment))
+        .filter(linked_here | Q(id__in={f["follow_up_id"] for f in findings}))
+        .distinct()
+        .prefetch_related("authors")
+    )
+
+    by_follow_up = {}
+    for finding in findings:
+        by_follow_up.setdefault(finding["follow_up_id"], []).append(finding)
+
+    groups = []
+    for follow_up in follow_ups:
+        items = by_follow_up.get(str(follow_up.id), [])
+        groups.append(
+            {
+                "id": str(follow_up.id),
+                "ref_id": follow_up.ref_id or "",
+                "name": follow_up.name,
+                # The binder "Raise a finding" creates holds this audit's own findings.
+                "is_binder": follow_up.compliance_assessment_id == assessment.id and not follow_up.source,
+                "status": follow_up.status or "",
+                "status_label": follow_up.get_status_display() if follow_up.status else "",
+                "owners": _actors(follow_up.authors),
+                "due_date": _date(follow_up.due_date),
+                "href": f"/findings-assessments/{follow_up.id}",
+                "findings": items,
+                "open_count": sum(1 for f in items if f["open"]),
+            }
+        )
+    groups.sort(key=lambda g: (not g["is_binder"], not g["findings"], g["ref_id"] or "~", g["name"].lower()))
+    return groups
 
 
 def build_audit_report(user, assessment_id: str | None = None) -> dict | None:
@@ -289,6 +348,7 @@ def build_audit_report(user, assessment_id: str | None = None) -> dict | None:
         },
         "domains": domains,
         "findings": findings,
+        "follow_ups": _follow_ups(assessment, user, findings, ra_by_requirement),
         "severity_counts": severity_counts,
         "detailed_findings": [f for f in findings if f["severity"] in DETAILED_SEVERITIES],
         "observations": observations,
@@ -360,14 +420,25 @@ def audit_workbook(payload: dict) -> bytes:
     table(
         "findings",
         _("Findings"),
-        ["ID", _("Title"), _("Severity"), _("Status"), _("Description"), _("Requirement observations"),
+        ["ID", _("Title"), _("Follow-up"), _("Severity"), _("Status"), _("Description"), _("Requirement observations"),
          _("Applied controls"), _("Evidence")],
         [
-            [f["ref_id"], f["name"], f["severity_label"], f["status_label"], f["description"],
+            [f["ref_id"], f["name"], f["follow_up"], f["severity_label"], f["status_label"], f["description"],
              "; ".join(f"{r['ref_id']}: {r['observation'] + ' ' if r['observation'] else ''}({r['abbr']})" for r in f["requirements"]),
              "; ".join(f"{c['name']} [{c['status_label']}]" for c in f["controls"]),
              ", ".join(f["evidence"])]
-            for f in payload["findings"]
+            for g in payload["follow_ups"]
+            for f in g["findings"]
+        ],
+    )
+    table(
+        "findings",
+        _("Follow-ups"),
+        ["ID", _("Follow-up"), _("Status"), _("Owner"), _("Due date"), _("Findings"), _("Open")],
+        [
+            [g["ref_id"], g["name"] + (f" ({_('Raised in this audit')})" if g["is_binder"] else ""), g["status_label"],
+             ", ".join(g["owners"]), g["due_date"] or "", len(g["findings"]), g["open_count"]]
+            for g in payload["follow_ups"]
         ],
     )
     table(
@@ -493,13 +564,25 @@ def audit_document(payload: dict) -> bytes:
             _("Findings"),
             _("Findings recorded in the follow-up module. Owner and ETA come from each finding's linked applied control."),
         )
-        if findings:
-            doc.grid(
-                ["ID", _("Title"), _("Severity"), _("Status")],
-                [[f["code"], f["name"], severity(f), f["status_label"]] for f in findings],
-                [2.8, 9.6, 2.4, 2.6],
-            )
-        else:
+        for group in payload["follow_ups"]:
+            title = group["name"]
+            details = [f"{len(group['findings'])} {_('findings')}"]
+            if group["is_binder"]:
+                details.append(_("Raised in this audit"))
+            if group["status_label"]:
+                details.append(group["status_label"])
+            if group["due_date"]:
+                details.append(f"{_('Due date')} {group['due_date']}")
+            doc.subheading(f"{group['ref_id']} {title} — {' · '.join(details)}".strip())
+            if group["findings"]:
+                doc.grid(
+                    ["ID", _("Title"), _("Severity"), _("Status")],
+                    [[f["code"], f["name"], severity(f), f["status_label"]] for f in group["findings"]],
+                    [2.8, 9.6, 2.4, 2.6],
+                )
+            else:
+                doc.paragraph(_("No findings recorded in this follow-up yet."))
+        if not payload["follow_ups"]:
             doc.paragraph(_("No findings are linked to this assessment's requirements or applied controls."))
 
         detailed = payload["detailed_findings"]
@@ -516,6 +599,7 @@ def audit_document(payload: dict) -> bytes:
                 doc.text(head, label, bold=True, color=label_color, size=8.5)
                 doc.key_values(
                     [
+                        (_("Follow-up"), finding["follow_up"]),
                         (_("Description"), finding["description"]),
                         (
                             _("Requirement obs."),

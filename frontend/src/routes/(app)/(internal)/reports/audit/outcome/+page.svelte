@@ -71,6 +71,7 @@
 			.join(' ')
 	);
 
+	const followUps = $derived(report.follow_ups ?? []);
 	const sections = $derived<string[]>(report.sections ?? []);
 	const sectionNumbers = $derived<Record<string, number>>(report.section_numbers ?? {});
 
@@ -301,23 +302,44 @@
 		{#if sections.includes('findings')}
 		<section class="bg-white rounded-xl shadow-sm border border-gray-200 p-6 space-y-4">
 			{@render sectionTitle(String(sectionNumbers.findings), 'fa-solid fa-triangle-exclamation', m.findings(), m.rptFindingsPurpose(), m.rptFindingsNote())}
-			{#if report.findings.length === 0}
+			{#if followUps.length === 0}
 				{@render empty(m.rptNoFindings())}
 			{:else}
 				<table class="w-full text-sm">
 					<thead class="text-xs uppercase text-gray-500">
 						<tr><th class="py-2 pe-3">ID</th><th class="py-2 pe-3">{m.rptTitle()}</th><th class="py-2 pe-3">{m.severity()}</th><th class="py-2">{m.status()}</th></tr>
 					</thead>
-					<tbody>
-						{#each report.findings as finding}
-							<tr class="border-t border-gray-100">
-								<td class="py-2 pe-3"><a href={finding.href} class="font-semibold text-blue-700 hover:underline">{finding.code}</a></td>
-								<td class="py-2 pe-3 text-gray-900">{finding.name}</td>
-								<td class="py-2 pe-3">{@render pill(label(finding.severity_key, finding.severity_label), severityClass[finding.severity_key])}</td>
-								<td class="py-2">{@render pill(label(finding.status, finding.status_label), statusClass[finding.status_tone])}</td>
+					{#each followUps as followUp (followUp.id)}
+						<tbody>
+							<tr class="border-t border-gray-200 bg-gray-50">
+								<td colspan="4" class="px-2 py-2">
+									<div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+										<i class="fa-solid fa-folder-open text-blue-600"></i>
+										<a href={followUp.href} class="font-semibold text-gray-900 hover:underline" dir="auto">
+											{#if followUp.ref_id}<span class="text-blue-700 me-1.5">{followUp.ref_id}</span>{/if}{followUp.name}
+										</a>
+										{#if followUp.is_binder}{@render pill(m.rptRaisedInAudit(), 'bg-blue-50 text-blue-700 border-blue-200')}{/if}
+										{#if followUp.status_label}{@render pill(followUp.status_label, 'bg-white text-gray-600 border-gray-200')}{/if}
+										<span class="text-xs text-gray-500">
+											{m.rptFollowUpCount({ count: num(followUp.findings.length), open: num(followUp.open_count) })}{#if followUp.due_date} · {m.dueDate()} <span dir={numDir()}>{num(followUp.due_date)}</span>{/if}
+										</span>
+									</div>
+								</td>
 							</tr>
-						{/each}
-					</tbody>
+							{#each followUp.findings as finding (finding.id)}
+								<tr class="border-t border-gray-100">
+									<td class="py-2 pe-3 ps-6"><a href={finding.href} class="font-semibold text-blue-700 hover:underline">{finding.code}</a></td>
+									<td class="py-2 pe-3 text-gray-900" dir="auto">{finding.name}</td>
+									<td class="py-2 pe-3">{@render pill(label(finding.severity_key, finding.severity_label), severityClass[finding.severity_key])}</td>
+									<td class="py-2">{@render pill(label(finding.status, finding.status_label), statusClass[finding.status_tone])}</td>
+								</tr>
+							{:else}
+								<tr class="border-t border-gray-100">
+									<td colspan="4" class="py-2 ps-6 text-sm italic text-gray-500">{m.rptFollowUpEmpty()}</td>
+								</tr>
+							{/each}
+						</tbody>
+					{/each}
 				</table>
 
 				{#if report.detailed_findings.length}
@@ -333,6 +355,8 @@
 									{@render pill(label(finding.severity_key, finding.severity_label), severityClass[finding.severity_key])}
 								</div>
 								<dl class="grid grid-cols-[10rem_1fr] gap-x-4 gap-y-1.5 text-sm">
+									<dt class="text-xs uppercase tracking-wide text-gray-500 pt-0.5">{m.findingsAssessment()}</dt>
+									<dd class="text-gray-800" dir="auto">{finding.follow_up}</dd>
 									<dt class="text-xs uppercase tracking-wide text-gray-500 pt-0.5">{m.description()}</dt>
 									<dd class="text-gray-800 whitespace-pre-line" dir="auto">{finding.description || '—'}</dd>
 									<dt class="text-xs uppercase tracking-wide text-gray-500 pt-0.5">{m.rptRequirementObs()}</dt>

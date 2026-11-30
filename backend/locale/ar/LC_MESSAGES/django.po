@@ -120,6 +120,24 @@ msgstr "الحالة"
 msgid "Details — Critical & High"
 msgstr "التفاصيل — الحرجة والمرتفعة"
 
+msgid "Raised in this audit"
+msgstr "مرصودة في هذا التدقيق"
+
+msgid "No findings recorded in this follow-up yet."
+msgstr "لا توجد ملاحظات مسجلة في هذه المتابعة بعد."
+
+msgid "findings"
+msgstr "ملاحظات"
+
+msgid "Due date"
+msgstr "تاريخ الاستحقاق"
+
+msgid "Follow-up"
+msgstr "المتابعة"
+
+msgid "Follow-ups"
+msgstr "المتابعات"
+
 msgid "Description"
 msgstr "الوصف"
 
