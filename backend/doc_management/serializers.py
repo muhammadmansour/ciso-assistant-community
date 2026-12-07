@@ -167,6 +167,16 @@ class DocumentTemplateReadSerializer(BaseModelSerializer):
 
 
 class DocumentTemplateWriteSerializer(BaseModelSerializer):
+    # The create form leaves the body empty and may send JSON null for these.
+    content = serializers.CharField(required=False, allow_blank=True, allow_null=True)
+    provider = serializers.CharField(required=False, allow_blank=True, allow_null=True)
+
+    def validate_content(self, value):
+        return value or ""
+
+    def validate_provider(self, value):
+        return value or ""
+
     class Meta:
         model = DocumentTemplate
         fields = "__all__"
