@@ -115,9 +115,12 @@ PREFERRED = [
     "description",
 ]
 MAX_CELL = 60
+# Signed bucket URLs and external evidence links must survive the table cell
+# limit, or the signature is cut and the link will not open.
+FULL_CELL_FIELDS = {"attachment", "link"}
 
 
-def _flatten(value):
+def _flatten(value, full=False):
     """Render an API value as one short cell."""
     if value is None:
         return "--"
@@ -127,11 +130,13 @@ def _flatten(value):
         # skip MAX_CELL.
         value = value.get("str") or value.get("name") or value.get("id") or "--"
     if isinstance(value, list):
-        return ", ".join(_flatten(v) for v in value[:3]) + (
+        return ", ".join(_flatten(v, full=full) for v in value[:3]) + (
             "…" if len(value) > 3 else ""
         )
     text = str(value).replace("\n", " ").replace("|", "\\|")
-    return text[:MAX_CELL] + "…" if len(text) > MAX_CELL else text
+    if full or len(text) <= MAX_CELL:
+        return text
+    return text[:MAX_CELL] + "…"
 
 
 def _detail(value):
@@ -147,7 +152,7 @@ def _detail(value):
     return str(value)
 
 
-def _columns(rows, fields):
+def _columns(rows, fields, object_type=None):
     if fields:
         # Silently dropping bad names yields a successful id-only table, which
         # reads as "this object has no such data" rather than "you typo'd".
@@ -160,6 +165,10 @@ def _columns(rows, fields):
     if not cols:
         # Unknown shape: fall back to the first few scalar-ish keys.
         cols = [k for k in list(rows[0])[:5] if k != "id"]
+    # Evidence lists otherwise hide the uploaded file. attachment is the signed
+    # bucket URL of the latest revision; link is an external address.
+    if object_type == "evidences":
+        cols.extend(c for c in ("attachment", "link") if c in present and c not in cols)
     return cols
 
 
@@ -215,7 +224,7 @@ async def list_objects(
             return empty_response(object_type, filters)
 
         try:
-            cols = _columns(rows, fields)
+            cols = _columns(rows, fields, object_type)
         except ValueError as e:
             return error_response(
                 "Invalid fields",
@@ -228,7 +237,7 @@ async def list_objects(
             out += f" ({', '.join(f'{k}={v}' for k, v in filters.items())})"
         out += "\n\n|id|" + "|".join(cols) + "|\n|" + "---|" * (len(cols) + 1) + "\n"
         for row in rows:
-            cells = [_flatten(row.get(c)) for c in cols]
+            cells = [_flatten(row.get(c), full=c in FULL_CELL_FIELDS) for c in cols]
             out += f"|{_flatten(row.get('id', '--'))}|" + "|".join(cells) + "|\n"
 
         return success_response(
