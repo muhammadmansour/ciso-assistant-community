@@ -1441,10 +1441,19 @@ export const DocumentContainerSchema = z.object({
 export const DocumentTemplateSchema = z.object({
 	...NameDescriptionMixin,
 	folder: z.string(),
+	// Locale variants of one template share this id, and the model rejects a blank one.
+	ref_id: z.string().min(1),
 	document_type: z.string().optional(),
 	locale: z.string().optional(),
-	provider: z.string().optional(),
-	content: z.string().optional().nullable()
+	provider: z
+		.string()
+		.nullish()
+		.transform((v) => v ?? ''),
+	// The create modal has no editor; an empty body is filled in on the template page.
+	content: z
+		.string()
+		.nullish()
+		.transform((v) => v ?? '')
 });
 
 export const AccreditationSchema = z.object({
