@@ -78,7 +78,9 @@ jobs:
         # a login + interactive shell gets the same env as a manual session.
         run: |
           ssh -i ~/.ssh/id_rsa_corp_instance ${{ secrets.SSH_USER_PP_INSTANCE }}@${{ secrets.SSH_HOST_PP_INSTANCE }} \
-            "bash -ilc 'cd ~/ciso-assistant-community/backend && \
+            "bash -ilc 'cd ~/ciso-assistant-community/frontend && \
+             pnpm install --prod --frozen-lockfile && \
+             cd ../backend && \
              poetry run python manage.py migrate --noinput && \
              cd .. && \
              pm2 restart dev-backend dev-frontend dev-huey ciso-mcp-oauth'"
@@ -112,7 +114,9 @@ jobs:
       - name: Migrate and restart services on gov-instance
         run: |
           ssh -i ~/.ssh/id_rsa_gov_instance ${{ secrets.SSH_USER_SINGLEVIEW_INSTANCE }}@${{ secrets.SSH_HOST_SINGLEVIEW_INSTANCE }} \
-            "bash -ilc 'cd ~/ciso-assistant-community/backend && \
+            "bash -ilc 'cd ~/ciso-assistant-community/frontend && \
+             pnpm install --prod --frozen-lockfile && \
+             cd ../backend && \
              poetry run python manage.py migrate --noinput && \
              cd .. && \
              pm2 restart dev-backend dev-frontend dev-huey gov-mcp gov-muhkam-mcp'"
