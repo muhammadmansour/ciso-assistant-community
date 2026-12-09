@@ -600,6 +600,1002 @@ class DocumentContainerViewSet(PublishedReadMixin, BaseModelViewSet):
             status=status.HTTP_201_CREATED,
         )
 
+    @action(detail=False, methods=["get", "post"], url_path="assist")
+    def assist(self, request):
+        """AI help while drafting. GET says whether AI is configured; POST runs
+        `chat` (the assistant) or `translate` for someone allowed to add
+        documents in `folder`."""
+        from automation.workflows.ai_provider import (
+            NoLLMAvailable,
+            TruncatedCompletion,
+            ai_available,
+        )
+
+        from . import assist as assist_lib
+
+        if request.method == "GET":
+            return Response({"available": ai_available()})
+
+        folder_id = request.data.get("folder")
+        try:
+            folder = Folder.objects.get(id=folder_id)
+        except (Folder.DoesNotExist, DjangoValidationError, ValueError):
+            return Response(
+                {"folder": "Required / not found."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if not RoleAssignment.is_access_allowed(
+            user=request.user,
+            perm=Permission.objects.get(codename="add_documentcontainer"),
+            folder=folder,
+        ):
+            return Response(
+                {"folder": "You do not have permission to add documents here."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        mode = request.data.get("mode")
+        try:
+            if mode == "chat":
+                answer = assist_lib.chat(
+                    request.data.get("messages"), request.data.get("context")
+                )
+                body = {"reply": answer["reply"], "sources": answer.get("sources", [])}
+                if answer["draft"]:
+                    body["draft"] = answer["draft"]
+                return Response(body)
+            if mode == "translate":
+                content = assist_lib.translate(
+                    request.data.get("content"), request.data.get("target_locale")
+                )
+                return Response({"content": content})
+            if mode == "outline":
+                sections = assist_lib.outline(
+                    request.data.get("context"),
+                    template_sections=request.data.get("template_sections"),
+                    locale=request.data.get("locale") or "en",
+                )
+                return Response({"sections": sections})
+            if mode == "draft":
+                content = assist_lib.draft(
+                    request.data.get("context"),
+                    request.data.get("sections"),
+                    locale=request.data.get("locale") or "en",
+                    style=request.data.get("style") or "",
+                    words=request.data.get("words") or 800,
+                )
+                return Response({"content": content})
+            if mode == "index":
+                return Response(assist_lib.index_file(request.FILES.get("file")))
+            if mode == "insert":
+                return Response(
+                    assist_lib.insert(
+                        request.data.get("source"),
+                        request.data.get("format"),
+                        section=request.data.get("section") or "",
+                        context=request.data.get("context"),
+                        locale=request.data.get("locale") or "en",
+                    )
+                )
+            if mode == "selection":
+                markdown = assist_lib.selection(
+                    request.data.get("selection"),
+                    request.data.get("action"),
+                    style=request.data.get("style") or "",
+                    instruction=request.data.get("instruction") or "",
+                    context=request.data.get("context"),
+                )
+                return Response({"markdown": markdown})
+            return Response(
+                {
+                    "mode": "Must be 'chat', 'translate', 'outline', 'draft', "
+                    "'index', 'insert' or 'selection'."
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        except assist_lib.AssistInputError as e:
+            return Response({"error": str(e)}, status=status.HTTP_400_BAD_REQUEST)
+        except NoLLMAvailable:
+            return Response(
+                {"error": "AI is not configured on this server."},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
+        except TruncatedCompletion:
+            return Response(
+                {"error": "The AI answer was cut off. Try a shorter request."},
+                status=status.HTTP_502_BAD_GATEWAY,
+            )
+        except Exception:
+            logger.exception("document assist failed", mode=mode)
+            return Response(
+                {"error": "The AI service failed. Try again later."},
+                status=status.HTTP_502_BAD_GATEWAY,
+            )
+
+    # --- Draft library (before the document exists) ------------------------------
+
+    @action(
+        detail=False,
+        methods=["get", "put"],
+        url_path=r"drafts/(?P<workspace_id>[0-9a-fA-F-]{36})/library",
+    )
+    def draft_library(self, request, workspace_id=None):
+        """GET: the draft's saved library ({library_saved, sources}); empty for
+        a draft never saved. PUT {folder, sources}: replace it (every add and
+        removal on the drafting page). Private to the draft's author."""
+        from . import assistant_sessions as sessions_lib
+
+        if request.method == "GET":
+            return Response(
+                sessions_lib.library_payload(
+                    sessions_lib.own_workspace(workspace_id, request.user)
+                )
+            )
+        try:
+            folder = Folder.objects.get(id=request.data.get("folder"))
+        except (Folder.DoesNotExist, DjangoValidationError, ValueError):
+            return Response(
+                {"folder": "Required / not found."}, status=status.HTTP_400_BAD_REQUEST
+            )
+        if not RoleAssignment.is_access_allowed(
+            user=request.user,
+            perm=Permission.objects.get(codename="add_documentcontainer"),
+            folder=folder,
+        ):
+            return Response(
+                {"folder": "You do not have permission to add documents here."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        try:
+            workspace = sessions_lib.workspace_for_write(workspace_id, folder, request.user)
+            sessions_lib.replace_workspace_library(
+                workspace, request.user, request.data.get("sources")
+            )
+        except sessions_lib.SessionInputError as e:
+            return Response({"error": str(e)}, status=status.HTTP_400_BAD_REQUEST)
+        return Response(sessions_lib.library_payload(workspace))
+
+    @action(
+        detail=False,
+        methods=["get", "put"],
+        url_path=r"drafts/(?P<workspace_id>[0-9a-fA-F-]{36})/state",
+    )
+    def draft_state(self, request, workspace_id=None):
+        """GET: the drafting page as its author left it ({state, session}).
+        PUT {folder, state}: keep it (saved as the author writes)."""
+        from . import assistant_sessions as sessions_lib
+
+        if request.method == "GET":
+            workspace = sessions_lib.own_workspace(workspace_id, request.user)
+            return Response(sessions_lib.state_payload(workspace, request.user))
+        try:
+            folder = Folder.objects.get(id=request.data.get("folder"))
+        except (Folder.DoesNotExist, DjangoValidationError, ValueError):
+            return Response(
+                {"folder": "Required / not found."}, status=status.HTTP_400_BAD_REQUEST
+            )
+        if not RoleAssignment.is_access_allowed(
+            user=request.user,
+            perm=Permission.objects.get(codename="add_documentcontainer"),
+            folder=folder,
+        ):
+            return Response(
+                {"folder": "You do not have permission to add documents here."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        try:
+            # The drafting page keeps its state once the document exists too:
+            # the document is created as a draft while it is written (for its
+            # version history and autosave) and stays one until sent for review.
+            workspace = sessions_lib.workspace_for_write(workspace_id, folder, request.user)
+            sessions_lib.save_workspace_state(workspace, request.data.get("state"))
+        except sessions_lib.SessionInputError as e:
+            return Response({"error": str(e)}, status=status.HTTP_400_BAD_REQUEST)
+        return Response({"saved": True})
+
+    # --- Review as a reader ------------------------------------------------------
+
+    @action(
+        detail=False,
+        methods=["get", "post"],
+        url_path=r"drafts/(?P<workspace_id>[0-9a-fA-F-]{36})/reviews",
+    )
+    def draft_reviews(self, request, workspace_id=None):
+        """GET: the draft's reviews, newest first. POST {folder, role, locale,
+        context}: the AI reads the draft as that reader and leaves comments.
+        POST {folder, comment: {quote, text}}: the author's own comment.
+        Private to the draft's author."""
+        from automation.workflows.ai_provider import NoLLMAvailable, TruncatedCompletion
+
+        from . import assistant_sessions as sessions_lib
+        from . import reviews as reviews_lib
+        from .assist import AssistInputError
+
+        if request.method == "GET":
+            workspace = sessions_lib.own_workspace(workspace_id, request.user)
+            reviews = workspace.reviews.all() if workspace else []
+            return Response({"reviews": [reviews_lib.review_payload(r) for r in reviews]})
+        try:
+            folder = Folder.objects.get(id=request.data.get("folder"))
+        except (Folder.DoesNotExist, DjangoValidationError, ValueError):
+            return Response(
+                {"folder": "Required / not found."}, status=status.HTTP_400_BAD_REQUEST
+            )
+        if not RoleAssignment.is_access_allowed(
+            user=request.user,
+            perm=Permission.objects.get(codename="add_documentcontainer"),
+            folder=folder,
+        ):
+            return Response(
+                {"folder": "You do not have permission to add documents here."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        role = str(request.data.get("role") or "")
+        locale = str(request.data.get("locale") or "en")
+        try:
+            workspace = sessions_lib.workspace_for_write(workspace_id, folder, request.user)
+            note = request.data.get("comment")
+            if isinstance(note, dict):
+                # The author's own comment on a passage (the selection toolbar):
+                # kept beside the AI readers' comments, with no AI call.
+                role = "author"
+                result = reviews_lib.author_comment(note.get("quote"), note.get("text"))
+            else:
+                result = reviews_lib.run_review(role, request.data.get("context"), locale)
+        except (sessions_lib.SessionInputError, AssistInputError) as e:
+            return Response({"error": str(e)}, status=status.HTTP_400_BAD_REQUEST)
+        except NoLLMAvailable:
+            return Response(
+                {"error": "AI is not configured on this server."},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
+        except TruncatedCompletion:
+            return Response(
+                {"error": "The AI answer was cut off. Try again."},
+                status=status.HTTP_502_BAD_GATEWAY,
+            )
+        except Exception:
+            logger.exception("document review failed", role=role)
+            return Response(
+                {"error": "The AI service failed. Try again later."},
+                status=status.HTTP_502_BAD_GATEWAY,
+            )
+        review = reviews_lib.save_review(workspace, request.user, role, locale, result)
+        return Response(reviews_lib.review_payload(review), status=status.HTTP_201_CREATED)
+
+    @action(
+        detail=False,
+        methods=["patch"],
+        url_path=r"drafts/(?P<workspace_id>[0-9a-fA-F-]{36})/reviews/(?P<review_id>[0-9a-fA-F-]{36})",
+    )
+    def draft_review(self, request, workspace_id=None, review_id=None):
+        """PATCH {comment, status}: close or reopen one comment."""
+        from . import assistant_sessions as sessions_lib
+        from . import reviews as reviews_lib
+        from .assist import AssistInputError
+
+        workspace = sessions_lib.own_workspace(workspace_id, request.user)
+        try:
+            review = reviews_lib.set_comment_status(
+                workspace, review_id, request.data.get("comment"), request.data.get("status")
+            )
+        except AssistInputError as e:
+            return Response({"error": str(e)}, status=status.HTTP_400_BAD_REQUEST)
+        if review is None:
+            return Response({"error": "Not found."}, status=status.HTTP_404_NOT_FOUND)
+        return Response(reviews_lib.review_payload(review))
+
+    # --- Drafting-assistant sessions -------------------------------------------
+    # Before the document exists a session belongs to a folder and is private
+    # to its author (who must be allowed to add documents there). Once attached
+    # to a document, whoever can see the document reads it; only the author
+    # writes, while still allowed to change the document.
+
+    def _session_for_write(self, request, session_id):
+        from .models import AssistantSession
+
+        session = (
+            AssistantSession.objects.filter(id=session_id, created_by=request.user)
+            .select_related("container")
+            .first()
+        )
+        if session is None:
+            return None, Response(
+                {"error": "Session not found."}, status=status.HTTP_404_NOT_FOUND
+            )
+        codename = "change_documentcontainer" if session.container_id else "add_documentcontainer"
+        folder = session.container.folder if session.container_id else session.folder
+        if not RoleAssignment.is_access_allowed(
+            user=request.user,
+            perm=Permission.objects.get(codename=codename),
+            folder=folder,
+        ):
+            return None, Response(
+                {"error": "You cannot change this session."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        return session, None
+
+    @action(detail=False, methods=["get", "post"], url_path="assistant-sessions")
+    def assistant_sessions(self, request):
+        """GET ?container=<id>: the document's sessions (anyone who can see the
+        document). GET ?folder=<id>: your own sessions not yet attached to a
+        document. POST {folder, title?, locale?}: start a session."""
+        from . import assistant_sessions as sessions_lib
+        from .models import AssistantSession
+
+        if request.method == "GET":
+            container_id = request.query_params.get("container")
+            folder_id = request.query_params.get("folder")
+            if container_id:
+                try:
+                    container = self.get_queryset().filter(id=container_id).first()
+                except (DjangoValidationError, ValueError):
+                    container = None
+                if container is None:
+                    return Response(
+                        {"error": "Document not found."}, status=status.HTTP_404_NOT_FOUND
+                    )
+                qs = AssistantSession.objects.filter(container=container)
+            elif folder_id:
+                qs = AssistantSession.objects.filter(
+                    container__isnull=True, folder_id=folder_id, created_by=request.user
+                )
+            else:
+                return Response(
+                    {"error": "Give container or folder."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            try:
+                sessions = list(qs.prefetch_related("messages")[:50])
+            except (DjangoValidationError, ValueError):
+                sessions = []
+            return Response([sessions_lib.session_payload(s) for s in sessions])
+
+        try:
+            folder = Folder.objects.get(id=request.data.get("folder"))
+        except (Folder.DoesNotExist, DjangoValidationError, ValueError):
+            return Response(
+                {"folder": "Required / not found."}, status=status.HTTP_400_BAD_REQUEST
+            )
+        if not RoleAssignment.is_access_allowed(
+            user=request.user,
+            perm=Permission.objects.get(codename="add_documentcontainer"),
+            folder=folder,
+        ):
+            return Response(
+                {"folder": "You do not have permission to add documents here."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        try:
+            outline = sessions_lib.clean_outline(request.data.get("outline") or [])
+        except sessions_lib.SessionInputError as e:
+            return Response({"outline": str(e)}, status=status.HTTP_400_BAD_REQUEST)
+        workspace = sessions_lib.own_workspace(request.data.get("workspace"), request.user)
+        if workspace is None and request.data.get("workspace"):
+            try:
+                workspace = sessions_lib.workspace_for_write(
+                    request.data.get("workspace"), folder, request.user
+                )
+            except sessions_lib.SessionInputError:
+                workspace = None
+        try:
+            scope = sessions_lib.clean_scope(request.data.get("scope"))
+        except sessions_lib.SessionInputError as e:
+            return Response({"scope": str(e)}, status=status.HTTP_400_BAD_REQUEST)
+        summary = ""
+        if request.data.get("carry_from"):
+            summary = sessions_lib.carried_summary(
+                request.user, request.data.get("carry_from"), workspace
+            )
+        session = AssistantSession.objects.create(
+            workspace=workspace,
+            folder=folder,
+            created_by=request.user,
+            title=str(request.data.get("title") or "")[:200],
+            locale=str(request.data.get("locale") or "")[:10],
+            outline=outline,
+            scope=scope,
+            summary=summary,
+        )
+        return Response(
+            sessions_lib.session_payload(session), status=status.HTTP_201_CREATED
+        )
+
+    @action(
+        detail=False,
+        methods=["patch"],
+        url_path=r"assistant-sessions/(?P<session_id>[0-9a-fA-F-]{36})",
+    )
+    def assistant_session(self, request, session_id=None):
+        """PATCH {title?, status?, outline?}: rename, archive ("New session"),
+        or save the session's outline."""
+        from . import assistant_sessions as sessions_lib
+        from .models import AssistantSession
+
+        session, denied = self._session_for_write(request, session_id)
+        if denied:
+            return denied
+        fields = []
+        if "title" in request.data:
+            session.title = str(request.data.get("title") or "")[:200]
+            fields.append("title")
+        if "outline" in request.data:
+            try:
+                session.outline = sessions_lib.clean_outline(request.data.get("outline"))
+            except sessions_lib.SessionInputError as e:
+                return Response({"outline": str(e)}, status=status.HTTP_400_BAD_REQUEST)
+            fields.append("outline")
+        if "status" in request.data:
+            if request.data["status"] not in AssistantSession.Status.values:
+                return Response(
+                    {"status": "Must be active or archived."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            if (
+                request.data["status"] == AssistantSession.Status.ACTIVE
+                and session.container_id
+                and AssistantSession.objects.filter(
+                    container_id=session.container_id,
+                    created_by=request.user,
+                    status=AssistantSession.Status.ACTIVE,
+                )
+                .exclude(id=session.id)
+                .exists()
+            ):
+                return Response(
+                    {"status": "You already have an active session on this document."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            session.status = request.data["status"]
+            fields.append("status")
+        if fields:
+            session.save(update_fields=[*fields, "updated_at"])
+        return Response(sessions_lib.session_payload(session))
+
+    @action(
+        detail=False,
+        methods=["post"],
+        url_path=r"assistant-sessions/(?P<session_id>[0-9a-fA-F-]{36})/messages",
+    )
+    def assistant_session_messages(self, request, session_id=None):
+        """POST {messages: [{role, content, steps?, edit?, error?}]}: append."""
+        from . import assistant_sessions as sessions_lib
+
+        session, denied = self._session_for_write(request, session_id)
+        if denied:
+            return denied
+        try:
+            rows = sessions_lib.add_messages(session, request.data.get("messages"))
+        except sessions_lib.SessionInputError as e:
+            return Response({"error": str(e)}, status=status.HTTP_400_BAD_REQUEST)
+        return Response(
+            [sessions_lib.message_payload(m) for m in rows],
+            status=status.HTTP_201_CREATED,
+        )
+
+    @action(
+        detail=False,
+        methods=["patch"],
+        url_path=r"assistant-sessions/(?P<session_id>[0-9a-fA-F-]{36})/messages/(?P<message_id>[0-9a-fA-F-]{36})",
+    )
+    def assistant_session_message(self, request, session_id=None, message_id=None):
+        """PATCH {undone}: mark an applied edit as undone (or redone)."""
+        from . import assistant_sessions as sessions_lib
+
+        session, denied = self._session_for_write(request, session_id)
+        if denied:
+            return denied
+        msg = session.messages.filter(id=message_id).first()
+        if msg is None:
+            return Response(
+                {"error": "Message not found."}, status=status.HTTP_404_NOT_FOUND
+            )
+        if "undone" in request.data:
+            msg.undone = bool(request.data.get("undone"))
+            msg.save(update_fields=["undone", "updated_at"])
+        return Response(sessions_lib.message_payload(msg))
+
+    @action(detail=False, methods=["get"], url_path=r"blueprints/(?P<key>[\w-]+)")
+    def blueprint(self, request, key=None):
+        """One drafting config (sections and side panels) with every locale's
+        text, read from doc_management/blueprints/<key>.yaml."""
+        from . import blueprints
+
+        config = blueprints.get(key)
+        if not config:
+            return Response({"error": "Not found."}, status=status.HTTP_404_NOT_FOUND)
+        return Response(config)
+
+    @action(detail=False, methods=["get"], url_path="blueprints")
+    def blueprints(self, request):
+        """Every drafting config: evidence, then one per document type."""
+        from . import blueprints
+
+        return Response(blueprints.all_configs())
+
+    @action(detail=True, methods=["post"], url_path="link-evidence")
+    def link_evidence(self, request, pk=None):
+        """Make the document evidence for what it was drafted for: one evidence
+        record (made once, then kept up to date) pointing at the document,
+        linked to its applied controls and to the requirement assessments in
+        its draft context. Returns {evidence, applied_controls,
+        requirement_assessments}."""
+        from django.conf import settings
+
+        from core.models import Evidence, EvidenceRevision
+
+        container = self.get_object()
+        if not RoleAssignment.is_access_allowed(
+            user=request.user,
+            perm=Permission.objects.get(codename="change_documentcontainer"),
+            folder=container.folder,
+        ):
+            return Response(
+                {"error": "You cannot change this document."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        controls = list(container.applied_controls.all())
+        ctx = getattr(container, "draft_context", None)
+        requirements = list(ctx.requirement_assessments.all()) if ctx else []
+        if not controls and not requirements:
+            return Response(
+                {"evidence": None, "applied_controls": [], "requirement_assessments": []}
+            )
+        if not RoleAssignment.is_access_allowed(
+            user=request.user,
+            perm=Permission.objects.get(codename="add_evidence"),
+            folder=container.folder,
+        ):
+            return Response(
+                {"error": "You cannot add evidence in this domain."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        locales = sorted(
+            {d.locale for d in container.documents.all() if d.locale},
+            key=lambda loc: (loc != "ar", loc),
+        )
+        description = "Document drafted in Documents" + (
+            f" · {' + '.join(locales)}" if locales else ""
+        )
+        link = f"{settings.CISO_ASSISTANT_URL.rstrip('/')}/document-containers/{container.id}"
+        with transaction.atomic():
+            evidence = container.evidence
+            if evidence is None:
+                evidence = Evidence.objects.create(
+                    name=container.name[:200],
+                    description=description,
+                    folder=container.folder,
+                )
+                EvidenceRevision.objects.create(
+                    evidence=evidence, folder=container.folder, version=1, link=link
+                )
+                container.evidence = evidence
+                container.save(update_fields=["evidence", "updated_at"])
+            else:
+                evidence.name = container.name[:200]
+                evidence.description = description
+                evidence.save(update_fields=["name", "description", "updated_at"])
+            for control in controls:
+                control.evidences.add(evidence)
+            for requirement in requirements:
+                requirement.evidences.add(evidence)
+        return Response(
+            {
+                "evidence": str(evidence.id),
+                "applied_controls": [str(c.id) for c in controls],
+                "requirement_assessments": [str(r.id) for r in requirements],
+            }
+        )
+
+    @action(detail=True, methods=["get", "post"], url_path="draft-context")
+    def draft_context(self, request, pk=None):
+        """What a drafted document was made for, and its saved "What this
+        document should cover" checklist. POST replaces both."""
+        from core.models import AppliedControl, RequirementAssessment
+
+        from . import assistant_sessions as sessions_lib
+        from . import blueprints
+        from .models import CoverageItem, DocumentDraftContext
+
+        container = self.get_object()  # read access through the viewset's scope
+
+        def payload():
+            ctx = getattr(container, "draft_context", None)
+            items = container.coverage_items.select_related("requirement")
+            return {
+                "blueprint": (ctx.blueprint_key or None) if ctx else None,
+                "requirement_assessments": [
+                    str(i) for i in ctx.requirement_assessments.values_list("id", flat=True)
+                ]
+                if ctx
+                else [],
+                "applied_controls": [
+                    str(i) for i in ctx.applied_controls.values_list("id", flat=True)
+                ]
+                if ctx
+                else [],
+                "coverage_items": [
+                    {
+                        "id": str(i.id),
+                        "refId": i.requirement.ref_id if i.requirement else "",
+                        "text": i.text,
+                        "source": i.source,
+                        "status": i.status,
+                        "covered_by_section": i.covered_by_section,
+                        "generated_by": i.generated_by,
+                    }
+                    for i in items
+                ],
+                "sources": [
+                    sessions_lib.source_payload(s) for s in container.sources.all()
+                ],
+            }
+
+        if request.method == "GET":
+            return Response(payload())
+
+        if not RoleAssignment.is_access_allowed(
+            user=request.user,
+            perm=Permission.objects.get(codename="change_documentcontainer"),
+            folder=container.folder,
+        ):
+            return Response(
+                {"error": "You cannot change this document."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        def readable(model, ids):
+            out = []
+            for raw in (ids or [])[:50]:
+                try:
+                    uid = UUID(str(raw))
+                except ValueError:
+                    continue
+                if RoleAssignment.is_object_readable(request.user, model, uid):
+                    out.append(uid)
+            return out
+
+        ra_ids = readable(RequirementAssessment, request.data.get("requirement_assessments"))
+        ac_ids = readable(AppliedControl, request.data.get("applied_controls"))
+        ras = list(
+            RequirementAssessment.objects.filter(id__in=ra_ids).select_related(
+                "requirement"
+            )
+        )
+        by_ref = {ra.requirement.ref_id: ra for ra in ras if ra.requirement.ref_id}
+        blueprint_key = str(request.data.get("blueprint") or "")
+        if not blueprints.get(blueprint_key):
+            blueprint_key = ""
+
+        items = request.data.get("coverage_items") or []
+        if not isinstance(items, list):
+            return Response(
+                {"coverage_items": "Must be a list."}, status=status.HTTP_400_BAD_REQUEST
+            )
+        raw_sources = request.data.get("sources")
+        if raw_sources is not None and not isinstance(raw_sources, list):
+            return Response(
+                {"sources": "Must be a list."}, status=status.HTTP_400_BAD_REQUEST
+            )
+        valid = {
+            "source": CoverageItem.Source.values,
+            "status": CoverageItem.Status.values,
+            "generated_by": CoverageItem.GeneratedBy.values,
+        }
+        with transaction.atomic():
+            ctx, _ = DocumentDraftContext.objects.update_or_create(
+                container=container,
+                defaults={"blueprint_key": blueprint_key},
+            )
+            if ctx.created_by_id is None and request.user.is_authenticated:
+                ctx.created_by = request.user
+                ctx.save(update_fields=["created_by"])
+            ctx.requirement_assessments.set(ras)
+            ctx.applied_controls.set(AppliedControl.objects.filter(id__in=ac_ids))
+            ctx.compliance_assessments.set({ra.compliance_assessment_id for ra in ras})
+
+            container.coverage_items.all().delete()
+            rows = []
+            for order, item in enumerate(items[:100], start=1):
+                if not isinstance(item, dict) or not str(item.get("text") or "").strip():
+                    continue
+                ra = by_ref.get(str(item.get("refId") or ""))
+                rows.append(
+                    CoverageItem(
+                        container=container,
+                        requirement=ra.requirement if ra else None,
+                        requirement_assessment=ra,
+                        text=str(item["text"]).strip()[:300],
+                        source=item.get("source")
+                        if item.get("source") in valid["source"]
+                        else CoverageItem.Source.DESCRIPTION,
+                        status=item.get("status")
+                        if item.get("status") in valid["status"]
+                        else CoverageItem.Status.OPEN,
+                        covered_by_section=str(item.get("covered_by_section") or "")[:300],
+                        generated_by=item.get("generated_by")
+                        if item.get("generated_by") in valid["generated_by"]
+                        else CoverageItem.GeneratedBy.RULES,
+                        order=order,
+                    )
+                )
+            CoverageItem.objects.bulk_create(rows)
+            # The draft's library and assistant sessions now belong to the document.
+            workspace = sessions_lib.attach_workspace(
+                container, request.user, request.data.get("workspace")
+            )
+            if workspace is not None:
+                if raw_sources is not None:
+                    sessions_lib.replace_workspace_library(
+                        workspace, request.user, raw_sources
+                    )
+            else:
+                sessions_lib.replace_sources(container, request.user, raw_sources)
+            sessions_lib.attach_sessions(
+                container, request.user, request.data.get("assistant_sessions")
+            )
+        return Response(payload())
+
+    @action(detail=False, methods=["post"], url_path="coverage")
+    def coverage(self, request):
+        """AI checklist for "What this document should cover", from each
+        requirement's description, typical evidence, questions and document
+        template (see coverage_prompt.py). Only requirement assessments the
+        user can read are used."""
+        from automation.workflows.ai_provider import NoLLMAvailable, TruncatedCompletion
+        from core.models import RequirementAssessment
+
+        from . import coverage_prompt
+
+        ids = request.data.get("requirement_assessments")
+        if not isinstance(ids, list) or not ids:
+            return Response(
+                {"error": "Give at least one requirement assessment."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        ids = [str(i) for i in ids[: coverage_prompt.MAX_REQUIREMENTS]]
+        try:
+            ras = list(
+                RequirementAssessment.objects.filter(id__in=ids).select_related(
+                    "requirement"
+                ).prefetch_related("requirement__document_templates")
+            )
+        except (ValueError, DjangoValidationError):
+            return Response(
+                {"error": "Invalid requirement assessment."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        ras = [
+            ra
+            for ra in ras
+            if RoleAssignment.is_object_readable(request.user, RequirementAssessment, ra.id)
+        ]
+        if not ras:
+            return Response({"error": "Not found."}, status=status.HTTP_404_NOT_FOUND)
+
+        # Keep the page's order; one entry per requirement.
+        order = {i: n for n, i in enumerate(ids)}
+        ras.sort(key=lambda ra: order.get(str(ra.id), 0))
+        seen, nodes = set(), []
+        for ra in ras:
+            if ra.requirement_id in seen:
+                continue
+            seen.add(ra.requirement_id)
+            nodes.append(ra.requirement)
+
+        locale = request.data.get("locale") or "en"
+        if locale not in coverage_prompt.LANGUAGE_NAMES:
+            locale = "en"
+        try:
+            # Stored per requirement; the AI is asked only where none is stored.
+            result = coverage_prompt.stored_or_generated(
+                nodes, locale=locale, stored_only=bool(request.data.get("stored_only"))
+            )
+        except coverage_prompt.CoveragePromptError as e:
+            return Response({"error": str(e)}, status=status.HTTP_502_BAD_GATEWAY)
+        except NoLLMAvailable:
+            return Response(
+                {"error": "AI is not configured on this server."},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
+        except TruncatedCompletion:
+            return Response(
+                {"error": "The AI answer was cut off. Try fewer requirements."},
+                status=status.HTTP_502_BAD_GATEWAY,
+            )
+        except Exception:
+            logger.exception("document coverage failed")
+            return Response(
+                {"error": "The AI service failed. Try again later."},
+                status=status.HTTP_502_BAD_GATEWAY,
+            )
+        return Response(result)
+
+    # ------------------------------------------------------------------ #
+    # Carry last cycle's evidence forward (see carry_forward.py)
+    # ------------------------------------------------------------------ #
+
+    def _readable_audit(self, request, audit_id, field):
+        """The audit with this id if the user may read it, else a Response."""
+        from core.models import ComplianceAssessment
+
+        try:
+            audit = ComplianceAssessment.objects.select_related("framework").get(
+                id=audit_id
+            )
+        except (ComplianceAssessment.DoesNotExist, DjangoValidationError, ValueError):
+            return Response({field: "Not found."}, status=status.HTTP_404_NOT_FOUND)
+        if not RoleAssignment.is_object_readable(
+            request.user, ComplianceAssessment, audit.id
+        ):
+            return Response({field: "Not found."}, status=status.HTTP_404_NOT_FOUND)
+        return audit
+
+    def _item_reader(self, request):
+        from core.models import Evidence
+
+        cache = {}
+
+        def can_view(kind, obj):
+            model = Evidence if kind == "evidence" else DocumentContainer
+            key = (kind, obj.id)
+            if key not in cache:
+                cache[key] = RoleAssignment.is_object_readable(
+                    request.user, model, obj.id
+                )
+            return cache[key]
+
+        return can_view
+
+    @action(detail=False, methods=["get"], url_path="carry-forward/scopes")
+    def carry_forward_scopes(self, request):
+        """The framework sections of an audit, to narrow what is carried."""
+        from . import carry_forward
+
+        audit = self._readable_audit(
+            request, request.query_params.get("compliance_assessment"), "compliance_assessment"
+        )
+        if isinstance(audit, Response):
+            return audit
+        return Response(
+            {
+                "id": str(audit.id),
+                "name": audit.name,
+                "status": audit.status,
+                "version": audit.version,
+                "framework": {"id": str(audit.framework_id), "name": audit.framework.name},
+                "scopes": carry_forward.scopes(audit),
+            }
+        )
+
+    @action(detail=False, methods=["post"], url_path="carry-forward/plan")
+    def carry_forward_plan(self, request):
+        """Propose how last cycle's evidence maps to this cycle. Changes nothing."""
+        from . import carry_forward
+
+        source = self._readable_audit(request, request.data.get("source"), "source")
+        if isinstance(source, Response):
+            return source
+        destination = self._readable_audit(
+            request, request.data.get("destination"), "destination"
+        )
+        if isinstance(destination, Response):
+            return destination
+        limit_to = None
+        control_id = request.data.get("applied_control")
+        ra_id = request.data.get("requirement_assessment")
+        if control_id or ra_id:
+            from core.models import AppliedControl, RequirementAssessment
+
+            ras = RequirementAssessment.objects.filter(compliance_assessment=destination)
+            try:
+                if control_id:
+                    if not RoleAssignment.is_object_readable(
+                        request.user, AppliedControl, UUID(str(control_id))
+                    ):
+                        return Response(
+                            {"applied_control": "Not found."},
+                            status=status.HTTP_404_NOT_FOUND,
+                        )
+                    ras = ras.filter(applied_controls__id=control_id)
+                if ra_id:
+                    ras = ras.filter(id=ra_id)
+                limit_to = {str(i) for i in ras.values_list("id", flat=True)}
+            except (ValueError, DjangoValidationError):
+                return Response(
+                    {"error": "Invalid control or requirement."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+        try:
+            data = carry_forward.plan(
+                source,
+                destination,
+                source_scope=request.data.get("source_scope") or "",
+                destination_scope=request.data.get("destination_scope") or "",
+                take=request.data.get("take") or "both",
+                approved_only=bool(request.data.get("approved_only", True)),
+                can_view=self._item_reader(request),
+                limit_to=limit_to,
+            )
+        except carry_forward.CarryForwardError as e:
+            return Response({"error": str(e)}, status=status.HTTP_400_BAD_REQUEST)
+        return Response(data)
+
+    @action(detail=False, methods=["post"], url_path="carry-forward/run")
+    def carry_forward_run(self, request):
+        """Carry out the confirmed "duplicate" rows into the destination audit."""
+        from . import carry_forward
+
+        destination = self._readable_audit(
+            request, request.data.get("destination"), "destination"
+        )
+        if isinstance(destination, Response):
+            return destination
+        needed = ["change_requirementassessment"]
+        if request.data.get("create_as") == carry_forward.CREATE_DRAFTS:
+            needed += ["add_evidence", "add_documentcontainer"]
+        else:
+            needed += ["change_documentcontainer"]
+        for codename in needed:
+            if not RoleAssignment.is_access_allowed(
+                user=request.user,
+                perm=Permission.objects.get(codename=codename),
+                folder=destination.folder,
+            ):
+                return Response(
+                    {"error": "You cannot add evidence to this audit."},
+                    status=status.HTTP_403_FORBIDDEN,
+                )
+        try:
+            results = carry_forward.run(
+                destination,
+                request.data.get("rows"),
+                create_as=request.data.get("create_as") or "",
+                year_label=request.data.get("year_label") or "",
+                user=request.user,
+                can_view_item=self._item_reader(request),
+            )
+        except carry_forward.CarryForwardError as e:
+            return Response({"error": str(e)}, status=status.HTTP_400_BAD_REQUEST)
+        return Response({"results": results})
+
+    @action(detail=False, methods=["post"], url_path="carry-forward/recheck")
+    def carry_forward_recheck(self, request):
+        """Ask the AI to review the proposed actions against supplied documents."""
+        from automation.workflows.ai_provider import NoLLMAvailable, TruncatedCompletion
+
+        from . import carry_forward
+
+        destination = self._readable_audit(
+            request, request.data.get("destination"), "destination"
+        )
+        if isinstance(destination, Response):
+            return destination
+        try:
+            suggestions = carry_forward.recheck(
+                request.data.get("rows"), request.data.get("documents")
+            )
+        except carry_forward.CarryForwardError as e:
+            return Response({"error": str(e)}, status=status.HTTP_400_BAD_REQUEST)
+        except NoLLMAvailable:
+            return Response(
+                {"error": "AI is not configured on this server."},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
+        except TruncatedCompletion:
+            return Response(
+                {"error": "The AI answer was cut off. Use fewer rows or shorter documents."},
+                status=status.HTTP_502_BAD_GATEWAY,
+            )
+        except Exception:
+            logger.exception("carry-forward recheck failed")
+            return Response(
+                {"error": "The AI service failed. Try again later."},
+                status=status.HTTP_502_BAD_GATEWAY,
+            )
+        return Response({"suggestions": suggestions})
+
     @action(
         detail=True,
         methods=["post"],
@@ -1266,6 +2262,24 @@ class DocumentRevisionViewSet(PublishedReadMixin, BaseModelViewSet):
         revision.save()
         _queue_review_notification(request, revision)
         return Response({"status": "in_review"})
+
+    @action(detail=True, methods=["post"])
+    def withdraw(self, request, pk=None):
+        """The author takes an in-review revision back: in_review to draft."""
+        revision = self.get_object()
+        if revision.status != DocumentRevision.Status.IN_REVIEW:
+            return Response(
+                {"error": "Only in-review revisions can be withdrawn."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if revision.author_id and revision.author_id != request.user.id:
+            return Response(
+                {"error": "Only the author can withdraw this revision."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        revision.status = DocumentRevision.Status.DRAFT
+        revision.save(update_fields=["status", "updated_at"])
+        return Response({"status": "draft"})
 
     @action(detail=True, methods=["post"])
     def approve(self, request, pk=None):

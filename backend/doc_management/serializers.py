@@ -160,6 +160,7 @@ class DocumentContainerWriteSerializer(
 
 class DocumentTemplateReadSerializer(BaseModelSerializer):
     folder = FieldsRelatedField()
+    requirements = FieldsRelatedField(many=True)
 
     class Meta:
         model = DocumentTemplate

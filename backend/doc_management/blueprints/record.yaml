@@ -1,0 +1,22 @@
+# Drafting config for a record: the side section's predefined data.
+key: record
+name: Record
+description: Proof that something happened, as it happened.
+ar: { name: سجل, description: إثبات لحدوث أمر ما كما حدث. }
+document_type: record
+order: 50
+sections:
+  - { key: summary, title: Summary, ar: { title: الملخص } }
+  - { key: details, title: Details, ar: { title: التفاصيل } }
+  - { key: approval, title: Approval, ar: { title: الاعتماد } }
+panels:
+  - { kind: outline, title: Outline, ar: { title: المخطط } }
+  - kind: checklist
+    title: What a record should include
+    ar: { title: ما يجب أن يتضمنه السجل }
+    items:
+      - { en: "What happened, and when", ar: "ما الذي حدث ومتى" }
+      - { en: "Who was involved, and their roles", ar: "من شارك وأدوارهم" }
+      - { en: "Reference to the policy or procedure followed", ar: "مرجع السياسة أو الإجراء المتبع" }
+      - { en: "Outcome or decision", ar: "النتيجة أو القرار" }
+      - { en: "Signature or approval, with date", ar: "التوقيع أو الاعتماد مع التاريخ" }

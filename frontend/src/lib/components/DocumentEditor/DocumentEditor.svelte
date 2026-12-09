@@ -3,6 +3,7 @@
 	import { onMount, onDestroy } from 'svelte';
 	import DiffViewer from '$lib/components/PolicyEditor/DiffViewer.svelte';
 	import MarkdownRenderer from '$lib/components/MarkdownRenderer.svelte';
+	import BlockEditor from '$lib/components/BlockEditor/BlockEditor.svelte';
 	import DocumentReferencesPanel from './DocumentReferencesPanel.svelte';
 	import DocumentLinkModal from './DocumentLinkModal.svelte';
 	import { documentTypeLabel } from '$lib/utils/documentTypes.js';
@@ -768,105 +769,38 @@
 
 	// Image upload state
 	let uploading = $state(false);
-	let textareaEl: HTMLTextAreaElement | undefined = $state();
+	let blockEditor: ReturnType<typeof BlockEditor> | undefined = $state();
 	let fileInputEl: HTMLInputElement | undefined = $state();
 
-	async function uploadImage(file: File) {
-		if (!document) return;
+	/** Upload an image to the document and return the URL that serves it. */
+	async function uploadImageUrl(file: File): Promise<string | null> {
+		if (!document) return null;
 		uploading = true;
 		try {
 			const formData = new FormData();
 			formData.append('file', file);
 			const uploadUrl = `${proxyUrl}?_action=upload-image&document_id=${document.id}`;
 			const res = await fetch(uploadUrl, { method: 'POST', body: formData });
-			if (res.ok) {
-				const data = await res.json();
-				const imageUrl = `${proxyUrl}?_action=serve-image&attachment_id=${data.id}`;
-				const markdownImg = `![image](${imageUrl})`;
-				insertAtCursor(markdownImg);
-			}
+			if (!res.ok) return null;
+			const data = await res.json();
+			return `${proxyUrl}?_action=serve-image&attachment_id=${data.id}`;
 		} finally {
 			uploading = false;
 		}
 	}
 
+	async function uploadImage(file: File) {
+		const url = await uploadImageUrl(file);
+		if (url) insertAtCursor(`![image](${url})`);
+	}
+
+	/** Insert Markdown at the editor's cursor (a document link, an image). */
 	function insertAtCursor(text: string) {
-		if (!textareaEl) {
-			content += '\n' + text;
+		if (!blockEditor) {
+			content += `\n${text}`;
 			return;
 		}
-		const start = textareaEl.selectionStart;
-		const end = textareaEl.selectionEnd;
-		content = content.substring(0, start) + text + content.substring(end);
-		const newPos = start + text.length;
-		requestAnimationFrame(() => {
-			textareaEl?.setSelectionRange(newPos, newPos);
-			textareaEl?.focus();
-		});
-	}
-
-	function wrapSelection(before: string, after: string) {
-		if (!textareaEl) return;
-		const start = textareaEl.selectionStart;
-		const end = textareaEl.selectionEnd;
-		const selected = content.substring(start, end);
-		const placeholder = selected || 'text';
-		const replacement = before + placeholder + after;
-		content = content.substring(0, start) + replacement + content.substring(end);
-		requestAnimationFrame(() => {
-			if (selected) {
-				// Keep the original text selected (inside the markers)
-				textareaEl?.setSelectionRange(
-					start + before.length,
-					start + before.length + selected.length
-				);
-			} else {
-				// Select the placeholder so the user can type over it
-				textareaEl?.setSelectionRange(
-					start + before.length,
-					start + before.length + placeholder.length
-				);
-			}
-			textareaEl?.focus();
-		});
-	}
-
-	function handleEditorKeydown(e: KeyboardEvent) {
-		if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
-		const key = e.key.toLowerCase();
-		if (key === 'b') {
-			e.preventDefault();
-			wrapSelection('**', '**');
-		} else if (key === 'i') {
-			e.preventDefault();
-			wrapSelection('*', '*');
-		}
-	}
-
-	function insertLinePrefix(prefix: string) {
-		if (!textareaEl) return;
-		const start = textareaEl.selectionStart;
-		// Find the beginning of the current line
-		const lineStart = content.lastIndexOf('\n', start - 1) + 1;
-		content = content.substring(0, lineStart) + prefix + content.substring(lineStart);
-		const newPos = start + prefix.length;
-		requestAnimationFrame(() => {
-			textareaEl?.setSelectionRange(newPos, newPos);
-			textareaEl?.focus();
-		});
-	}
-
-	function handlePaste(e: ClipboardEvent) {
-		if (!canEdit || !e.clipboardData) return;
-		const items = e.clipboardData.items;
-		for (const item of items) {
-			if (item.type.startsWith('image/')) {
-				e.preventDefault();
-				const file = item.getAsFile();
-				if (file) uploadImage(file);
-				return;
-			}
-		}
+		blockEditor.insertMarkdown(text);
 	}
 
 	function handleFileInput(e: Event) {
@@ -1344,58 +1278,6 @@
 						<div class="flex items-center gap-0.5 ml-2 border-l border-surface-200-800 pl-2">
 							<button
 								class="btn btn-sm preset-tonal-surface px-2"
-								onclick={() => wrapSelection('**', '**')}
-								title={`${m.formatBold()} (Ctrl+B)`}
-							>
-								<i class="fa-solid fa-bold text-xs"></i>
-							</button>
-							<button
-								class="btn btn-sm preset-tonal-surface px-2"
-								onclick={() => wrapSelection('*', '*')}
-								title={`${m.formatItalic()} (Ctrl+I)`}
-							>
-								<i class="fa-solid fa-italic text-xs"></i>
-							</button>
-							<button
-								class="btn btn-sm preset-tonal-surface px-2"
-								onclick={() => insertLinePrefix('# ')}
-								title={m.formatHeading()}
-							>
-								<i class="fa-solid fa-heading text-xs"></i>
-							</button>
-							<button
-								class="btn btn-sm preset-tonal-surface px-2"
-								onclick={() => insertLinePrefix('- ')}
-								title={m.bulletList()}
-							>
-								<i class="fa-solid fa-list-ul text-xs"></i>
-							</button>
-							<button
-								class="btn btn-sm preset-tonal-surface px-2"
-								onclick={() => insertLinePrefix('1. ')}
-								title={m.numberedList()}
-							>
-								<i class="fa-solid fa-list-ol text-xs"></i>
-							</button>
-							<button
-								class="btn btn-sm preset-tonal-surface px-2"
-								onclick={() => wrapSelection('[', '](url)')}
-								title={m.insertLink()}
-							>
-								<i class="fa-solid fa-link text-xs"></i>
-							</button>
-							<button
-								class="btn btn-sm preset-tonal-surface px-2"
-								onclick={() =>
-									insertAtCursor(
-										'\n| Column 1 | Column 2 |\n|----------|----------|\n| Cell	 | Cell	 |\n'
-									)}
-								title={m.insertTable()}
-							>
-								<i class="fa-solid fa-table text-xs"></i>
-							</button>
-							<button
-								class="btn btn-sm preset-tonal-surface px-2"
 								onclick={() => fileInputEl?.click()}
 								title={m.insertImage()}
 								disabled={uploading}
@@ -1501,18 +1383,20 @@
 						<MarkdownRenderer content={previewContent || content} />
 					</div>
 				{:else}
-					<textarea
-						bind:value={content}
-						bind:this={textareaEl}
-						onpaste={handlePaste}
-						onkeydown={handleEditorKeydown}
-						class="input w-full flex-1 min-h-[500px] resize-y font-mono text-sm leading-relaxed p-4 {!canEdit
-							? 'bg-surface-50-950 cursor-not-allowed'
-							: ''}"
-						disabled={!canEdit}
-						placeholder={m.writeDocumentPlaceholder()}
-						spellcheck="true"
-					></textarea>
+					<div
+						class="card border border-surface-200-800 flex-1 min-h-[500px] overflow-auto {!canEdit
+							? 'bg-surface-50-950'
+							: 'bg-white dark:bg-surface-950'}"
+					>
+						<BlockEditor
+							bind:this={blockEditor}
+							bind:value={content}
+							editable={canEdit}
+							dir={currentLocale === 'ar' ? 'rtl' : 'ltr'}
+							minHeight="460px"
+							uploadImage={document ? uploadImageUrl : undefined}
+						/>
+					</div>
 				{/if}
 			</div>
 

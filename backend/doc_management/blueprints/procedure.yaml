@@ -1,0 +1,26 @@
+# Drafting config for a procedure: the side section's predefined data.
+key: procedure
+name: Procedure
+description: The steps that carry out a policy, who does them and when.
+ar: { name: إجراء, description: الخطوات التي تنفذ السياسة، ومن يقوم بها ومتى. }
+document_type: procedure
+order: 30
+sections:
+  - { key: purpose, title: Purpose, ar: { title: الغرض } }
+  - { key: scope, title: Scope, ar: { title: النطاق } }
+  - { key: roles, title: Roles and responsibilities, ar: { title: الأدوار والمسؤوليات } }
+  - { key: steps, title: Procedure steps, guidance: Number each step and say who does it., ar: { title: خطوات الإجراء, guidance: رقّم كل خطوة وحدد من يقوم بها. } }
+  - { key: records, title: Records, ar: { title: السجلات } }
+  - { key: review, title: Review and approval, ar: { title: المراجعة والاعتماد } }
+panels:
+  - { kind: outline, title: Outline, ar: { title: المخطط } }
+  - kind: checklist
+    title: What a procedure should include
+    ar: { title: ما يجب أن يتضمنه الإجراء }
+    items:
+      - { en: "The policy or requirement this procedure carries out", ar: "السياسة أو المتطلب الذي ينفذه الإجراء" }
+      - { en: "When the procedure starts: its trigger", ar: "متى يبدأ الإجراء: مسبب البدء" }
+      - { en: "Numbered steps, each with who does it", ar: "خطوات مرقمة مع منفذ كل خطوة" }
+      - { en: "Inputs, tools and approvals each step needs", ar: "المدخلات والأدوات والموافقات لكل خطوة" }
+      - { en: "Records produced and where they are kept", ar: "السجلات الناتجة وأين تحفظ" }
+      - { en: "How often it runs and who checks it ran", ar: "دورية التنفيذ ومن يتحقق من تنفيذه" }

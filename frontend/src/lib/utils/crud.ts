@@ -905,7 +905,8 @@ export const URL_MODEL_MAP: ModelMap = {
 		verboseName: 'Document template',
 		verboseNamePlural: 'Document templates',
 		foreignKeyFields: [
-			{ field: 'folder', urlModel: 'folders', urlParams: 'content_type=DO&content_type=GL' }
+			{ field: 'folder', urlModel: 'folders', urlParams: 'content_type=DO&content_type=GL' },
+			{ field: 'requirements', urlModel: 'requirements', urlParams: 'assessable=true' }
 		],
 		detailViewFields: [
 			{ field: 'ref_id' },
@@ -914,6 +915,7 @@ export const URL_MODEL_MAP: ModelMap = {
 			{ field: 'provider' },
 			{ field: 'document_type' },
 			{ field: 'locale' },
+			{ field: 'requirements' },
 			{ field: 'folder' },
 			{ field: 'builtin' },
 			{ field: 'created_at', type: 'datetime' },
@@ -996,6 +998,8 @@ export const URL_MODEL_MAP: ModelMap = {
 	},
 	requirements: {
 		name: 'requirement',
+		// The backend lists requirement nodes under this route.
+		endpointUrl: 'requirement-nodes',
 		localName: 'requirement',
 		localNamePlural: 'requirements',
 		verboseName: 'Requirement',

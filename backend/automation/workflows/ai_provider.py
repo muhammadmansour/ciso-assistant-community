@@ -3,6 +3,7 @@ uses. Same surface as upstream's chat.providers (get_llm_strict and the token
 helpers), so ai_call_task reads the same either way."""
 
 import os
+import time
 
 import structlog
 from django.conf import settings
@@ -36,6 +37,19 @@ def words_to_output_tokens(words: int) -> int:
     return max(unattended_max_output_tokens(), words * 2 + 256)
 
 
+#: A dropped connection or a 5xx from the provider is retried this many times.
+TRANSIENT_RETRIES = 2
+
+
+def is_transient(error: Exception) -> bool:
+    """The provider dropped the connection or failed on its side: worth a retry
+    (unlike a rejected request, which fails the same way again)."""
+    import httpx
+    from google.genai import errors
+
+    return isinstance(error, (httpx.TransportError, errors.ServerError))
+
+
 def workflow_model() -> str:
     return os.getenv("GEMINI_WORKFLOW_MODEL") or "gemini-2.5-flash"
 
@@ -63,6 +77,23 @@ class GeminiLLM:
                 kwargs["response_json_schema"] = schema
         return types.GenerateContentConfig(**kwargs)
 
+    def _call(self, contents, system_prompt, tokens, schema, with_schema):
+        """One request, retried when the provider drops it or fails on its side."""
+        for attempt in range(TRANSIENT_RETRIES + 1):
+            try:
+                return self.client.models.generate_content(
+                    model=self.model,
+                    contents=contents,
+                    config=self._config(system_prompt, tokens, schema, with_schema),
+                )
+            except Exception as e:
+                if attempt == TRANSIENT_RETRIES or not is_transient(e):
+                    raise
+                logger.warning(
+                    "gemini call failed, retrying", attempt=attempt + 1, error=str(e)
+                )
+                time.sleep(1.5 * (attempt + 1))
+
     def generate(
         self,
         prompt: str,
@@ -74,22 +105,14 @@ class GeminiLLM:
         contents = f"{prompt}\n\n{context}" if context else prompt
         tokens = max_output_tokens or unattended_max_output_tokens()
         try:
-            response = self.client.models.generate_content(
-                model=self.model,
-                contents=contents,
-                config=self._config(system_prompt, tokens, schema, True),
-            )
+            response = self._call(contents, system_prompt, tokens, schema, True)
         except Exception as e:
-            if schema is None:
+            if schema is None or is_transient(e):
                 raise
             # Gemini accepts a subset of JSON Schema; the parser still checks
             # the full schema, so fall back to plain JSON mode.
             logger.info("gemini rejected the response schema", error=str(e))
-            response = self.client.models.generate_content(
-                model=self.model,
-                contents=contents,
-                config=self._config(system_prompt, tokens, schema, False),
-            )
+            response = self._call(contents, system_prompt, tokens, schema, False)
 
         candidates = getattr(response, "candidates", None) or []
         finish = getattr(candidates[0], "finish_reason", None) if candidates else None

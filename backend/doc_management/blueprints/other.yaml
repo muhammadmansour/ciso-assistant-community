@@ -1,0 +1,20 @@
+# Drafting config for any other document: the side section's predefined data.
+key: other
+name: Other document
+description: Any other document.
+ar: { name: مستند آخر, description: أي مستند آخر. }
+document_type: other
+order: 70
+sections:
+  - { key: purpose, title: Purpose, ar: { title: الغرض } }
+  - { key: content, title: Content, ar: { title: المحتوى } }
+  - { key: review, title: Review and approval, ar: { title: المراجعة والاعتماد } }
+panels:
+  - { kind: outline, title: Outline, ar: { title: المخطط } }
+  - kind: checklist
+    title: What this document should include
+    ar: { title: ما يجب أن يتضمنه هذا المستند }
+    items:
+      - { en: "Purpose of the document", ar: "الغرض من المستند" }
+      - { en: "Owner and approver", ar: "المالك والجهة المعتمدة" }
+      - { en: "Review frequency", ar: "دورية المراجعة" }
