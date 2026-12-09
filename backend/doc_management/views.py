@@ -1114,6 +1114,80 @@ class DocumentContainerViewSet(PublishedReadMixin, BaseModelViewSet):
 
         return Response(blueprints.all_configs())
 
+    @action(detail=True, methods=["post"], url_path="link-evidence")
+    def link_evidence(self, request, pk=None):
+        """Make the document evidence for what it was drafted for: one evidence
+        record (made once, then kept up to date) pointing at the document,
+        linked to its applied controls and to the requirement assessments in
+        its draft context. Returns {evidence, applied_controls,
+        requirement_assessments}."""
+        from django.conf import settings
+
+        from core.models import Evidence, EvidenceRevision
+
+        container = self.get_object()
+        if not RoleAssignment.is_access_allowed(
+            user=request.user,
+            perm=Permission.objects.get(codename="change_documentcontainer"),
+            folder=container.folder,
+        ):
+            return Response(
+                {"error": "You cannot change this document."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        controls = list(container.applied_controls.all())
+        ctx = getattr(container, "draft_context", None)
+        requirements = list(ctx.requirement_assessments.all()) if ctx else []
+        if not controls and not requirements:
+            return Response(
+                {"evidence": None, "applied_controls": [], "requirement_assessments": []}
+            )
+        if not RoleAssignment.is_access_allowed(
+            user=request.user,
+            perm=Permission.objects.get(codename="add_evidence"),
+            folder=container.folder,
+        ):
+            return Response(
+                {"error": "You cannot add evidence in this domain."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        locales = sorted(
+            {d.locale for d in container.documents.all() if d.locale},
+            key=lambda loc: (loc != "ar", loc),
+        )
+        description = "Document drafted in Documents" + (
+            f" · {' + '.join(locales)}" if locales else ""
+        )
+        link = f"{settings.CISO_ASSISTANT_URL.rstrip('/')}/document-containers/{container.id}"
+        with transaction.atomic():
+            evidence = container.evidence
+            if evidence is None:
+                evidence = Evidence.objects.create(
+                    name=container.name[:200],
+                    description=description,
+                    folder=container.folder,
+                )
+                EvidenceRevision.objects.create(
+                    evidence=evidence, folder=container.folder, version=1, link=link
+                )
+                container.evidence = evidence
+                container.save(update_fields=["evidence", "updated_at"])
+            else:
+                evidence.name = container.name[:200]
+                evidence.description = description
+                evidence.save(update_fields=["name", "description", "updated_at"])
+            for control in controls:
+                control.evidences.add(evidence)
+            for requirement in requirements:
+                requirement.evidences.add(evidence)
+        return Response(
+            {
+                "evidence": str(evidence.id),
+                "applied_controls": [str(c.id) for c in controls],
+                "requirement_assessments": [str(r.id) for r in requirements],
+            }
+        )
+
     @action(detail=True, methods=["get", "post"], url_path="draft-context")
     def draft_context(self, request, pk=None):
         """What a drafted document was made for, and its saved "What this
@@ -2188,6 +2262,24 @@ class DocumentRevisionViewSet(PublishedReadMixin, BaseModelViewSet):
         revision.save()
         _queue_review_notification(request, revision)
         return Response({"status": "in_review"})
+
+    @action(detail=True, methods=["post"])
+    def withdraw(self, request, pk=None):
+        """The author takes an in-review revision back: in_review to draft."""
+        revision = self.get_object()
+        if revision.status != DocumentRevision.Status.IN_REVIEW:
+            return Response(
+                {"error": "Only in-review revisions can be withdrawn."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if revision.author_id and revision.author_id != request.user.id:
+            return Response(
+                {"error": "Only the author can withdraw this revision."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        revision.status = DocumentRevision.Status.DRAFT
+        revision.save(update_fields=["status", "updated_at"])
+        return Response({"status": "draft"})
 
     @action(detail=True, methods=["post"])
     def approve(self, request, pk=None):

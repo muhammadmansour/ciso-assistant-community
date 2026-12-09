@@ -66,6 +66,17 @@ class DocumentContainer(AbstractBaseModel, FolderMixin, FilteringLabelMixin):
         "privacy.Processing", blank=True, related_name="documents"
     )
     assets = models.ManyToManyField("core.Asset", blank=True, related_name="documents")
+    # The evidence record this document became when it was sent for review
+    # (linked to its controls and requirements). Kept so a new version updates
+    # that record instead of adding another.
+    evidence = models.OneToOneField(
+        "core.Evidence",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="source_document",
+        verbose_name=_("Evidence"),
+    )
     # When set, only these actors may approve or request changes on a revision, and
     # they are the ones asked when one is submitted for review.
     reviewers = models.ManyToManyField(

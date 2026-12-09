@@ -126,7 +126,8 @@ const LABELS: Record<DraftLocale, Record<string, string>> = {
 		draftNote: 'مسودة من قالب. استبدل كل ملاحظة ✎ بنصك.',
 		purpose: 'الغرض',
 		scope: 'النطاق',
-		scopeHint: 'حدد الأنظمة والفرق وحالات الاستخدام التي ينطبق عليها هذا المستند، وما لا ينطبق عليه.',
+		scopeHint:
+			'حدد الأنظمة والفرق وحالات الاستخدام التي ينطبق عليها هذا المستند، وما لا ينطبق عليه.',
 		requirements: 'المتطلبات المشمولة',
 		coverHint: 'صف كيف تقوم الجهة بذلك، ومن يقوم به، وكم مرة.',
 		roles: 'الأدوار والمسؤوليات',
@@ -187,8 +188,11 @@ const KIND_LABELS: Record<DraftLocale, Record<LibraryKind, string>> = {
 };
 
 function styleGuidance(input: DraftInput, L: Record<string, string>): string {
-	const tone = { formal: L.toneFormal, plain: L.tonePlain, regulatory: L.toneRegulatory }[input.tone];
-	const length = input.length >= 4 ? L.lengthDetailed : L.length.replace('{n}', String(input.length));
+	const tone = { formal: L.toneFormal, plain: L.tonePlain, regulatory: L.toneRegulatory }[
+		input.tone
+	];
+	const length =
+		input.length >= 4 ? L.lengthDetailed : L.length.replace('{n}', String(input.length));
 	return [L.draftNote, tone, length, input.customStyle?.trim()].filter(Boolean).join(' ');
 }
 
@@ -235,7 +239,8 @@ export function checklistFromRequirements(
 function sourceLine(item: LibraryItem, locale: DraftLocale): string {
 	const kind = KIND_LABELS[locale][item.kind];
 	const count = item.count ? ` (${item.count})` : '';
-	const name = item.kind === 'document' && item.id ? `[${item.name}](document:${item.id})` : item.name;
+	const name =
+		item.kind === 'document' && item.id ? `[${item.name}](document:${item.id})` : item.name;
 	return `- ${kind}: ${name}${count}`;
 }
 
@@ -301,7 +306,12 @@ export function buildTemplateDraft(input: DraftInput): string {
 	section(L.review);
 	out.push(placeholder(L.reviewHint), '');
 
-	return out.join('\n').replace(/\n{3,}/g, '\n\n').trim() + '\n';
+	return (
+		out
+			.join('\n')
+			.replace(/\n{3,}/g, '\n\n')
+			.trim() + '\n'
+	);
 }
 
 /** The draft laid out by a blueprint's sections, in their order. */
@@ -371,7 +381,12 @@ function buildFromSections(input: DraftInput, sections: BlueprintSectionDef[]): 
 		}
 	}
 	placeTemplate();
-	return out.join('\n').replace(/\n{3,}/g, '\n\n').trim() + '\n';
+	return (
+		out
+			.join('\n')
+			.replace(/\n{3,}/g, '\n\n')
+			.trim() + '\n'
+	);
 }
 
 const STOPWORDS = new Set(
@@ -381,7 +396,9 @@ const STOPWORDS = new Set(
 );
 
 const ARABIC_STOPWORDS = new Set(
-	'في من على الى عن مع هذا هذه ذلك تلك التي الذي الذين التي كان كانت او ثم بين حيث عند كل غير قد لا ما لم لن هو هي هم'.split(' ')
+	'في من على الى عن مع هذا هذه ذلك تلك التي الذي الذين التي كان كانت او ثم بين حيث عند كل غير قد لا ما لم لن هو هي هم'.split(
+		' '
+	)
 );
 const ARABIC = /[؀-ۿ]/;
 // Prefixes joined to Arabic words (and, by, for, the...), longest first.
@@ -436,6 +453,25 @@ const INLINE_PLACEHOLDER = /[_*]✎[^_*\n]*[_*]?/g;
 
 export function isPlaceholderLine(line: string): boolean {
 	return PLACEHOLDER_LINE.test(line);
+}
+
+/** Per level-2 section of the draft, in order: whether the AI wrote real
+ * text under it (lines that are only "✎ add…" guidance do not count). */
+export function writtenSections(markdown: string): boolean[] {
+	const out: boolean[] = [];
+	let inFence = false;
+	for (const line of markdown.split(/\r?\n/)) {
+		if (/^\s*```/.test(line)) inFence = !inFence;
+		if (!inFence && /^##\s/.test(line)) {
+			out.push(false);
+			continue;
+		}
+		if (!out.length || out[out.length - 1] || isPlaceholderLine(line)) continue;
+		if (/^#{1,6}\s/.test(line)) continue;
+		const text = line.replace(INLINE_PLACEHOLDER, ' ');
+		if (/[\p{L}\p{N}]/u.test(text)) out[out.length - 1] = true;
+	}
+	return out;
 }
 
 export interface Heading {
@@ -507,10 +543,15 @@ export function removeLibraryReferences(
 	item: Pick<LibraryItem, 'id' | 'name' | 'href' | 'kind'>
 ): { markdown: string; removed: number } {
 	if (!markdown) return { markdown, removed: 0 };
-	const targets = [item.kind === 'document' && item.id ? `document:${item.id}` : '', item.href ?? '']
+	const targets = [
+		item.kind === 'document' && item.id ? `document:${item.id}` : '',
+		item.href ?? ''
+	]
 		.filter(Boolean)
 		.map(escapeRegExp);
-	const link = targets.length ? new RegExp(`\\[([^\\]]*)\\]\\((?:${targets.join('|')})\\)`, 'g') : null;
+	const link = targets.length
+		? new RegExp(`\\[([^\\]]*)\\]\\((?:${targets.join('|')})\\)`, 'g')
+		: null;
 	const name = (item.name ?? '').trim();
 	const listItem = /^\s*(?:[-*+]|\d+[.)])\s+/;
 	let removed = 0;
@@ -582,7 +623,21 @@ export function chartMarkdown(chart: ChartData, rtl = false): string {
 }
 
 // Fields that say nothing to a reader of the record.
-const SKIP_FIELDS = new Set(['id', 'created_at', 'updated_at', 'is_published', 'path', 'urn', 'translations', 'object_type', 'filtering_labels', 'attachment', 'attachment_hash', 'link', 'owner_role']);
+const SKIP_FIELDS = new Set([
+	'id',
+	'created_at',
+	'updated_at',
+	'is_published',
+	'path',
+	'urn',
+	'translations',
+	'object_type',
+	'filtering_labels',
+	'attachment',
+	'attachment_hash',
+	'link',
+	'owner_role'
+]);
 
 function fieldValue(v: unknown): string {
 	if (v == null || v === '' || v === '--') return '';
@@ -604,7 +659,8 @@ export function recordText(record: Record<string, unknown>, max = 4000): string 
 	const desc = fieldValue(record.description);
 	if (desc) lines.push(desc);
 	for (const key of Object.keys(record).sort()) {
-		if (key === 'description' || key === 'name' || SKIP_FIELDS.has(key) || key.endsWith('_id')) continue;
+		if (key === 'description' || key === 'name' || SKIP_FIELDS.has(key) || key.endsWith('_id'))
+			continue;
 		const value = fieldValue(record[key]);
 		if (value) lines.push(`${key.replace(/_/g, ' ')}: ${value}`);
 	}

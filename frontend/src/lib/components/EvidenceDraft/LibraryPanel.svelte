@@ -2,7 +2,21 @@
 	import type { LibraryItem as Item } from '$lib/utils/evidenceDraft';
 	import { recordText as textOf } from '$lib/utils/evidenceDraft';
 
-	export type InsertFormat = 'table' | 'chart' | 'brief' | 'summary';
+	/** Files uploaded in this visit, to show them (a PDF in the viewer): the
+	 * library keeps only their text across visits. */
+	const uploadedFiles = new Map<string, string>();
+	export function rememberUpload(key: string, file: File) {
+		if (uploadedFiles.has(key)) return;
+		uploadedFiles.set(key, URL.createObjectURL(file));
+	}
+	export function uploadedFileUrl(key: string): string | undefined {
+		return uploadedFiles.get(key);
+	}
+	export function isPdf(name: string) {
+		return /\.pdf$/i.test(name);
+	}
+
+	export type InsertFormat = 'table' | 'chart' | 'brief' | 'summary' | 'section';
 
 	/** Where each kind of platform record is read, to fill a library item. */
 	export const RECORD_ROUTES: Partial<Record<Item['kind'], string>> = {
@@ -93,6 +107,12 @@
 	];
 
 	let picking = $state(false);
+	let viewing = $state<{ name: string; url: string; pages?: number } | null>(null);
+
+	function openViewer(item: LibraryItem) {
+		const url = uploadedFileUrl(item.key);
+		if (url) viewing = { name: item.name, url, pages: item.pages };
+	}
 	let fileInput: HTMLInputElement | undefined = $state();
 	let menuKey: string | null = $state(null);
 	let menuSection: { number: number; title: string } | null = $state(null);
@@ -138,6 +158,7 @@
 			queue.push({ file, key });
 		}
 		if (!queue.length) return;
+		for (const { file, key } of queue) rememberUpload(key, file);
 		items = [
 			...items,
 			...queue.map(({ file, key }) => ({
@@ -197,6 +218,25 @@
 		}
 	}
 
+	/** An icon and a tint per kind of source. */
+	function kindLook(item: LibraryItem): { icon: string; tile: string } {
+		const k = String(item.kind ?? '');
+		if (item.alwaysOn)
+			return { icon: 'fa-wand-magic-sparkles', tile: 'bg-[#F1EEFF] text-[#4F3BD8]' };
+		if (k === 'upload') return { icon: 'fa-file-arrow-up', tile: 'bg-sky-50 text-sky-700' };
+		if (k.includes('evidence'))
+			return { icon: 'fa-paperclip', tile: 'bg-emerald-50 text-emerald-700' };
+		if (k.includes('matri'))
+			return { icon: 'fa-table-cells', tile: 'bg-orange-50 text-orange-700' };
+		if (k.includes('risk'))
+			return { icon: 'fa-triangle-exclamation', tile: 'bg-amber-50 text-amber-700' };
+		if (k.includes('control'))
+			return { icon: 'fa-shield-halved', tile: 'bg-indigo-50 text-indigo-700' };
+		if (k.includes('requirement') || k.includes('compliance'))
+			return { icon: 'fa-list-check', tile: 'bg-teal-50 text-teal-700' };
+		return { icon: 'fa-file-lines', tile: 'bg-slate-100 text-slate-700' };
+	}
+
 	function usable(item: LibraryItem) {
 		return !item.alwaysOn && (item.status ?? 'ready') === 'ready';
 	}
@@ -208,176 +248,259 @@
 	}}
 />
 
-<div class="space-y-2" data-testid="library-panel">
-	<div
-		class="flex items-center justify-between gap-2 rounded-lg border border-dashed border-gray-300 px-3 py-2 text-xs"
-	>
-		<span class="text-gray-600">{m.evdAddFromMuhkam()}</span>
-		<div class="flex gap-1">
-			<button
-				type="button"
-				class="btn btn-sm border border-gray-300 bg-white"
-				onclick={() => (picking = !picking)}
-				data-testid="library-add">{m.add()}</button
-			>
-			<button
-				type="button"
-				class="btn btn-sm border border-gray-300 bg-white"
-				onclick={() => fileInput?.click()}>{m.upload()}</button
-			>
-			<input
-				bind:this={fileInput}
-				type="file"
-				multiple
-				accept=".pdf,.docx,.txt,.md,.markdown,.csv,.json,.xml,.yaml,.yml"
-				class="hidden"
-				onchange={upload}
-			/>
-		</div>
+<div class="space-y-3" data-testid="library-panel">
+	<div class="flex items-center gap-2">
+		<button
+			type="button"
+			class="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-gray-200 bg-white px-3 py-2 text-xs font-semibold text-gray-800 shadow-sm transition hover:border-[#4F3BD8]/40 hover:bg-[#F5F4FF] hover:text-[#3A2DB0]"
+			onclick={() => (picking = !picking)}
+			data-testid="library-add"
+			><i class="fa-solid fa-plus text-[11px] text-[#4F3BD8]"
+			></i>{m.evdAddFromMuhkamShort()}</button
+		>
+		<button
+			type="button"
+			class="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-gray-200 bg-white px-3 py-2 text-xs font-semibold text-gray-800 shadow-sm transition hover:border-[#4F3BD8]/40 hover:bg-[#F5F4FF] hover:text-[#3A2DB0]"
+			onclick={() => fileInput?.click()}
+			><i class="fa-solid fa-arrow-up-from-bracket text-[11px] text-[#4F3BD8]"
+			></i>{m.upload()}</button
+		>
+		<input
+			bind:this={fileInput}
+			type="file"
+			multiple
+			accept=".pdf,.docx,.txt,.md,.markdown,.csv,.json,.xml,.yaml,.yml"
+			class="hidden"
+			onchange={upload}
+		/>
 	</div>
 
-	<p class="text-xs text-gray-500">{m.evdLibraryIntro()}</p>
+	<p class="text-[11px] leading-relaxed text-gray-500">{m.evdLibraryIntro()}</p>
 
-	{#each items as item (item.key)}
-		<div
-			class="relative rounded-lg border px-3 py-2 text-xs {item.key === highlightKey ||
-			(item.linkedToControl && !highlightKey)
-				? 'border-[#1D53DA]/40 bg-[#EAF1FF]'
-				: 'border-gray-200 bg-white'}"
-		>
-			<div class="flex items-start justify-between gap-2">
-				<div class="flex min-w-0 items-start gap-2">
-					<i
-						class="fa-regular {item.kind === 'upload'
-							? 'fa-file-arrow-up'
-							: 'fa-file'} mt-0.5 text-gray-700"
-					></i>
-					<div class="min-w-0">
+	<div
+		class="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wide text-gray-500"
+	>
+		<span>{m.evdLibrarySources({ count: items.length })}</span>
+	</div>
+
+	<ul class="space-y-1.5">
+		{#each items as item (item.key)}
+			{@const look = kindLook(item)}
+			{@const focused = item.key === highlightKey}
+			<li
+				class="group relative rounded-xl border bg-white px-2.5 py-2 text-xs transition {focused
+					? 'border-[#4F3BD8]/50 ring-2 ring-[#4F3BD8]/15'
+					: 'border-gray-200 hover:border-gray-300 hover:shadow-sm'}"
+			>
+				<div class="flex items-center gap-2.5">
+					<span
+						class="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-[13px] {look.tile}"
+						aria-hidden="true"><i class="fa-solid {look.icon}"></i></span
+					>
+					<div class="min-w-0 flex-1">
 						{#if item.href}
 							<a
 								href={item.href}
 								target="_blank"
 								rel="noopener"
-								class="font-semibold text-gray-900 hover:underline">{displayName(item)}</a
+								class="line-clamp-2 font-semibold leading-snug text-gray-900 hover:text-[#3A2DB0] hover:underline"
+								title={displayName(item)}>{displayName(item)}</a
+							>
+						{:else if item.kind === 'upload' && isPdf(item.name) && uploadedFileUrl(item.key)}
+							<button
+								type="button"
+								class="line-clamp-2 text-start font-semibold leading-snug text-gray-900 hover:text-[#3A2DB0] hover:underline"
+								title={m.evdOpenPdf()}
+								onclick={() => openViewer(item)}
+								data-testid="library-open-pdf">{displayName(item)}</button
 							>
 						{:else}
-							<span class="font-semibold text-gray-900">{displayName(item)}</span>
+							<span
+								class="line-clamp-2 font-semibold leading-snug text-gray-900"
+								title={displayName(item)}>{displayName(item)}</span
+							>
 						{/if}
-						<p class="text-gray-500">
+						<p
+							class="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-gray-500"
+						>
 							{#if item.alwaysOn}
-								{m.evdSpecialSource()} · {m.evdEvidenceGuidanceDesc()}
+								<span>{m.evdSpecialSource()}</span>
 							{:else if item.kind === 'upload'}
 								{#if item.status === 'indexing'}
-									{m.evdKindUpload()} · {item.progress !== undefined
-										? m.evdUploading({ percent: item.progress })
-										: m.evdIndexing()}
+									<span class="text-[#3A2DB0]"
+										>{item.progress !== undefined
+											? m.evdUploading({ percent: item.progress })
+											: m.evdIndexing()}</span
+									>
 								{:else if item.status === 'failed'}
 									<span class="text-red-600">{item.error || m.evdIndexFailed()}</span>
 								{:else}
-									{m.evdKindUpload()} · {item.pages
-										? m.evdIndexedPages({ count: item.pages })
-										: m.evdIndexed()}
+									<span
+										>{m.evdKindUpload()} · {item.pages
+											? m.evdIndexedPages({ count: item.pages })
+											: m.evdIndexed()}</span
+									>
 								{/if}
 							{:else}
-								{m.evdPointer()} · {kindLabel(item.kind)}{item.linkedToControl
-									? ` · ${m.evdAlreadyLinked()}`
-									: ''}
+								<span>{kindLabel(item.kind)}</span>
+							{/if}
+							{#if item.linkedToControl}
+								<span
+									class="inline-flex items-center gap-1 rounded-full bg-[#EAF1FF] px-1.5 py-px text-[10px] font-medium text-[#1D53DA]"
+									><i class="fa-solid fa-link text-[8px]"></i>{m.evdAlreadyLinked()}</span
+								>
 							{/if}
 						</p>
-						{#if item.status === 'indexing'}
-							<div
-								class="relative mt-2 h-1.5 w-full overflow-hidden rounded-full bg-[#E6E8FB]"
-								role="progressbar"
-								aria-label={item.progress !== undefined
-									? m.evdUploading({ percent: item.progress })
-									: m.evdIndexing()}
-								aria-valuemin="0"
-								aria-valuemax="100"
-								aria-valuenow={item.progress}
-							>
-								{#if item.progress !== undefined}
-									<div
-										class="h-full rounded-full bg-[#4F3BD8] transition-[width] duration-200"
-										style="width: {Math.max(4, item.progress)}%"
-									></div>
-								{:else}
-									<div
-										class="lib-indeterminate absolute inset-y-0 w-1/3 rounded-full bg-[#4F3BD8]"
-									></div>
-								{/if}
-							</div>
-						{/if}
-						{#if onInsertAs && usable(item)}
-							<button
-								type="button"
-								class="mt-1.5 inline-flex items-center gap-1 rounded-md bg-[#4F3BD8] px-2 py-1 text-[11px] font-medium text-white hover:bg-[#3f2fc0] disabled:opacity-60"
-								disabled={inserting !== null}
-								onclick={() => openMenu(item.key)}
-								data-insert-menu
-								data-testid="library-insert"
-							>
-								<i
-									class="fa-solid {inserting === item.key
-										? 'fa-spinner fa-spin'
-										: 'fa-plus'} text-[10px]"
-								></i>{inserting === item.key ? m.evdInserting() : m.evdInsert()}
-								<i class="fa-solid fa-chevron-down text-[8px] opacity-70"></i>
-							</button>
-						{/if}
 					</div>
-				</div>
-				{#if !item.alwaysOn}
-					<button
-						type="button"
-						class="shrink-0 text-gray-500 hover:text-red-600"
-						onclick={() => remove(item.key)}
-						data-testid="library-remove"
-					>
-						<i class="fa-solid fa-xmark mr-1"></i>{m.remove()}
-					</button>
-				{/if}
-			</div>
-
-			{#if menuKey === item.key}
-				<div
-					class="absolute end-2 top-full z-30 mt-1 w-72 rounded-xl border border-gray-200 bg-white p-1.5 shadow-xl"
-					role="menu"
-					data-insert-menu
-				>
-					<p
-						class="px-2.5 pb-1.5 pt-1 text-[11px] font-semibold uppercase tracking-wide text-gray-500"
-					>
-						{menuSection
-							? m.evdInsertIntoSection({ number: menuSection.number })
-							: m.evdInsertAtCursor()}
-					</p>
-					{#each FORMATS as format (format.key)}
+					{#if onInsertAs && usable(item)}
 						<button
 							type="button"
-							class="flex w-full items-center justify-between gap-3 rounded-lg px-2.5 py-2 text-start text-sm text-gray-900 hover:bg-[#EEF1FF]"
-							role="menuitem"
-							onclick={() => insertAs(item, format.key)}
+							class="inline-flex shrink-0 items-center gap-1 rounded-lg border border-[#4F3BD8]/25 bg-[#F5F4FF] px-2 py-1 text-[11px] font-semibold text-[#3A2DB0] transition hover:border-[#4F3BD8] hover:bg-[#4F3BD8] hover:text-white disabled:opacity-60 {menuKey ===
+							item.key
+								? 'border-[#4F3BD8] bg-[#4F3BD8] text-white'
+								: ''}"
+							disabled={inserting !== null}
+							onclick={() => openMenu(item.key)}
+							aria-haspopup="menu"
+							aria-expanded={menuKey === item.key}
+							data-insert-menu
+							data-testid="library-insert"
 						>
-							<span>{format.label()}</span>
-							{#if format.hint}<span class="text-xs text-gray-500">{format.hint()}</span>{/if}
+							<i
+								class="fa-solid {inserting === item.key
+									? 'fa-spinner fa-spin'
+									: 'fa-plus'} text-[9px]"
+							></i>{inserting === item.key ? m.evdInserting() : m.evdInsert()}
 						</button>
-					{/each}
-					{#if onAsk}
-						<div class="my-1 border-t border-gray-100"></div>
+					{/if}
+					{#if !item.alwaysOn}
 						<button
 							type="button"
-							class="w-full rounded-lg px-2.5 py-2 text-start text-sm text-gray-900 hover:bg-[#EEF1FF]"
-							role="menuitem"
-							onclick={() => {
-								menuKey = null;
-								onAsk(item);
-							}}>{m.evdAskAboutFile()}</button
+							class="grid h-6 w-6 shrink-0 place-items-center rounded-md text-gray-400 opacity-0 transition hover:bg-red-50 hover:text-red-600 focus:opacity-100 group-hover:opacity-100"
+							title={m.remove()}
+							aria-label={m.remove()}
+							onclick={() => remove(item.key)}
+							data-testid="library-remove"
 						>
+							<i class="fa-solid fa-xmark"></i>
+						</button>
 					{/if}
 				</div>
-			{/if}
+				{#if item.status === 'indexing'}
+					<div
+						class="relative mt-2 h-1 w-full overflow-hidden rounded-full bg-[#E6E8FB]"
+						role="progressbar"
+						aria-label={item.progress !== undefined
+							? m.evdUploading({ percent: item.progress })
+							: m.evdIndexing()}
+						aria-valuemin="0"
+						aria-valuemax="100"
+						aria-valuenow={item.progress}
+					>
+						{#if item.progress !== undefined}
+							<div
+								class="h-full rounded-full bg-[#4F3BD8] transition-[width] duration-200"
+								style="width: {Math.max(4, item.progress)}%"
+							></div>
+						{:else}
+							<div
+								class="lib-indeterminate absolute inset-y-0 w-1/3 rounded-full bg-[#4F3BD8]"
+							></div>
+						{/if}
+					</div>
+				{/if}
+
+				{#if menuKey === item.key}
+					<div
+						class="absolute end-2 top-full z-30 mt-1 w-72 rounded-xl border border-gray-200 bg-white p-1.5 shadow-xl"
+						role="menu"
+						data-insert-menu
+					>
+						<p
+							class="px-2.5 pb-1.5 pt-1 text-[11px] font-semibold uppercase tracking-wide text-gray-500"
+						>
+							{menuSection
+								? m.evdInsertIntoSection({ number: menuSection.number })
+								: m.evdInsertAtCursor()}
+						</p>
+						{#each FORMATS as format (format.key)}
+							<button
+								type="button"
+								class="flex w-full items-center justify-between gap-3 rounded-lg px-2.5 py-2 text-start text-sm text-gray-900 hover:bg-[#EEF1FF]"
+								role="menuitem"
+								onclick={() => insertAs(item, format.key)}
+							>
+								<span>{format.label()}</span>
+								{#if format.hint}<span class="text-xs text-gray-500">{format.hint()}</span>{/if}
+							</button>
+						{/each}
+						{#if onAsk}
+							<div class="my-1 border-t border-gray-100"></div>
+							<button
+								type="button"
+								class="w-full rounded-lg px-2.5 py-2 text-start text-sm text-gray-900 hover:bg-[#EEF1FF]"
+								role="menuitem"
+								onclick={() => {
+									menuKey = null;
+									onAsk(item);
+								}}>{m.evdAskAboutFile()}</button
+							>
+						{/if}
+					</div>
+				{/if}
+			</li>
+		{:else}
+			<li
+				class="rounded-xl border border-dashed border-gray-200 px-3 py-6 text-center text-xs text-gray-500"
+			>
+				{m.evdNoLibraryItems()}
+			</li>
+		{/each}
+	</ul>
+
+	{#if viewing}
+		<!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
+		<div
+			class="fixed inset-0 z-[80] flex items-center justify-center bg-gray-900/60 p-4 backdrop-blur-sm"
+			onclick={(e) => {
+				if (e.target === e.currentTarget) viewing = null;
+			}}
+		>
+			<div
+				class="flex h-full max-h-[92vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl"
+				role="dialog"
+				aria-modal="true"
+				aria-label={viewing.name}
+				data-testid="pdf-viewer"
+			>
+				<div class="flex items-center gap-3 border-b border-gray-200 px-4 py-2.5">
+					<span class="grid h-8 w-8 place-items-center rounded-lg bg-red-50 text-red-600"
+						><i class="fa-solid fa-file-pdf"></i></span
+					>
+					<div class="min-w-0 flex-1">
+						<p class="truncate text-sm font-semibold text-gray-900">{viewing.name}</p>
+						{#if viewing.pages}<p class="text-xs text-gray-500">
+								{m.evdIndexedPages({ count: viewing.pages })}
+							</p>{/if}
+					</div>
+					<a
+						href={viewing.url}
+						target="_blank"
+						rel="noopener"
+						class="rounded-lg px-2.5 py-1.5 text-xs font-semibold text-gray-700 hover:bg-gray-100"
+						><i class="fa-solid fa-arrow-up-right-from-square me-1"></i>{m.evdOpenInNewTab()}</a
+					>
+					<button
+						type="button"
+						class="grid h-8 w-8 place-items-center rounded-lg text-gray-500 hover:bg-gray-100 hover:text-gray-900"
+						aria-label={m.close()}
+						onclick={() => (viewing = null)}><i class="fa-solid fa-xmark"></i></button
+					>
+				</div>
+				<iframe src={viewing.url} title={viewing.name} class="min-h-0 flex-1 bg-gray-100"></iframe>
+			</div>
 		</div>
-	{/each}
+	{/if}
 
 	{#if picking}
 		<MuhkamPicker {taken} {controls} onPick={add} onClose={() => (picking = false)} />

@@ -15,6 +15,7 @@
 	import ChipMenu from '$lib/components/EvidenceDraft/ChipMenu.svelte';
 	import RequirementsMenu from '$lib/components/EvidenceDraft/RequirementsMenu.svelte';
 	import LibraryPanel, {
+		rememberUpload,
 		type InsertFormat,
 		asPending,
 		loadRecordText
@@ -26,6 +27,7 @@
 	} from '$lib/components/EvidenceDraft/SelectionAsk.svelte';
 	import type { SelectionInfo } from '$lib/components/BlockEditor/BlockEditor.svelte';
 	import ReviewMenu from '$lib/components/EvidenceDraft/ReviewMenu.svelte';
+	import SubmitReviewDialog from '$lib/components/EvidenceDraft/SubmitReviewDialog.svelte';
 	import NewSessionDialog from '$lib/components/EvidenceDraft/NewSessionDialog.svelte';
 	import VersionHistory, {
 		type HistoryEntry
@@ -64,7 +66,8 @@
 		type DraftRequirement,
 		type Length,
 		type LibraryItem,
-		type Tone
+		type Tone,
+		writtenSections
 	} from '$lib/utils/evidenceDraft';
 	import type { PageData } from './$types';
 	import type { Blueprint } from './+page.server';
@@ -476,8 +479,15 @@
 		total: (activeReview ?? []).length
 	});
 
-	function reviewFor(sections: OutlineSection[]): ReviewSection[] {
-		return sections.map((s) => ({ source: s.sources.join(' · '), empty: !s.sources.length }));
+	/** A section cites its sources only when the draft wrote real text under it:
+	 * one with only "✎ add…" guidance (its sources held nothing usable) is left
+	 * empty, to be given a source. */
+	function reviewFor(sections: OutlineSection[], markdown: string): ReviewSection[] {
+		const written = writtenSections(markdown);
+		return sections.map((s, i) => {
+			const used = !!s.sources.length && written[i] !== false;
+			return { source: used ? s.sources.join(' · ') : '', empty: !used };
+		});
 	}
 
 	function acceptSection(index: number) {
@@ -504,9 +514,122 @@
 		requestAnimationFrame(() => editor?.scrollToSection(next));
 	}
 
-	function addSourceFor(_index: number) {
-		showSide = true;
-		sideTab = 'library';
+	// --- "Add source" on an empty section ---------------------------------------
+	// The same as an upload in the library: the file joins the library and its
+	// text is extracted; then the section is written from it, as a suggestion
+	// the author accepts or ignores.
+	let sourceInput: HTMLInputElement | undefined = $state();
+	let addingSourceFor: number | null = $state(null);
+	let sourceBusy = $state(false);
+	/** What the editor's loader says while a source is read or a section written. */
+	let editorLoading: string | null = $state(null);
+	$effect(() => {
+		if (!sourceBusy) editorLoading = null;
+	});
+
+	function addSourceFor(index: number) {
+		if (sourceBusy) return;
+		if (!folderId || !data.aiAvailable) {
+			showSide = true;
+			sideTab = 'library';
+			return;
+		}
+		addingSourceFor = index;
+		sourceInput?.click();
+	}
+
+	async function sourcePicked(e: Event) {
+		const input = e.target as HTMLInputElement;
+		const file = input.files?.[0];
+		input.value = '';
+		const index = addingSourceFor;
+		addingSourceFor = null;
+		if (!file || index === null) return;
+		sourceBusy = true;
+		const key = `upload:${file.name}:${file.size}:${file.lastModified}`;
+		rememberUpload(key, file);
+		const patchItem = (changes: Partial<LibraryItem>) =>
+			(library = library.map((i) => (i.key === key ? { ...i, ...changes } : i)));
+		try {
+			let item = library.find((i) => i.key === key);
+			if (!item || item.status !== 'ready') {
+				if (!item)
+					library = [
+						...library,
+						{ key, kind: 'upload', name: file.name, text: '', status: 'indexing', progress: 0 }
+					];
+				else patchItem({ status: 'indexing', progress: 0, error: undefined });
+				editorLoading = m.evdSourceReading({ name: file.name });
+				try {
+					const { text, pages } = await indexFile(file, (percent) =>
+						patchItem({ progress: percent >= 100 ? undefined : percent })
+					);
+					patchItem({ text, pages, status: 'ready', progress: undefined });
+				} catch (err) {
+					patchItem({ status: 'failed', progress: undefined, error: (err as Error).message });
+					throw err;
+				}
+				item = library.find((i) => i.key === key);
+			}
+			if (!item) return;
+			await writeSectionFrom(index, item);
+		} catch (err) {
+			notify((err as Error).message || m.error(), 'error');
+		} finally {
+			sourceBusy = false;
+		}
+	}
+
+	/** Write the nth "## " section from one library item: its body is proposed
+	 * in place of the guidance lines, to accept or ignore. */
+	async function writeSectionFrom(index: number, item: LibraryItem) {
+		let seen = -1;
+		const h = outline.findIndex((x) => x.level === 2 && ++seen === index);
+		if (h < 0) return;
+		const title = outline[h].text;
+		editorLoading = m.evdSourceWriting({ title });
+		let text = item.text ?? '';
+		if (!text && item.kind !== 'upload') {
+			text = await loadRecordText(item);
+			if (text) library = library.map((i) => (i.key === item.key ? { ...i, text } : i));
+		}
+		// The section's own text, without pending suggestions or guidance lines.
+		const before = sectionRange(h);
+		const current = settlePending(before.lines.slice(before.start + 1, before.end).join('\n'))
+			.split('\n')
+			.filter((line) => !/^[_*\s]*✎/.test(line))
+			.join('\n')
+			.trim();
+		const body = await callAssist({
+			mode: 'insert',
+			format: 'section',
+			locale: activeLocale,
+			section: title,
+			source: { kind: item.kind, name: displayName(item), text },
+			context: { ...assistantContext(), draft: '', section_text: current }
+		});
+		const written = String(body.markdown ?? '').trim();
+		if (!written) return notify(m.evdSourceNothing(), 'error');
+		// The whole section is proposed anew (the draft may have changed while
+		// waiting, so it is read again): each change shows as a suggestion.
+		const { lines, start, end } = sectionRange(h);
+		const next = [...lines.slice(0, start + 1), '', written, '', ...lines.slice(end)];
+		const source = [displayName(item), body.citation].filter(Boolean).join(' · ');
+		// The section is no longer empty: it shows its source.
+		const list = draftReview[activeLocale];
+		if (list) {
+			const updated = [...list];
+			updated[index] = { empty: false, source };
+			draftReview = { ...draftReview, [activeLocale]: updated };
+		}
+		const k = planIndex(h);
+		if (k >= 0 && proposed && !proposed[k].sources.includes(displayName(item)))
+			proposed = proposed.map((s, i) =>
+				i === k ? { ...s, sources: [...s.sources, displayName(item)] } : s
+			);
+		editDraftFromChat(next.join('\n'), false, [source]);
+		noteChange(m.evdHistInserted({ name: displayName(item) }));
+		notify(m.evdSourceWritten({ title }));
 	}
 	const planned = $derived(Object.values(drafts).some((d) => d.trim()));
 	const activeDraft = $derived(drafts[activeLocale]);
@@ -604,6 +727,70 @@
 	onMount(() => {
 		if (containerId) loadRevisionState();
 	});
+
+	// --- Submit for review ---------------------------------------------------------
+	let submitOpen = $state(false);
+	let submitReviewers: string[] | null = $state(null);
+	let submitVersions: Record<string, number> = $state({});
+	const draftLocalesInOrder = $derived(
+		(['ar', 'en'] as DraftLocale[]).filter((l) => drafts[l].trim())
+	);
+	const submitVersionsText = $derived(
+		draftLocalesInOrder
+			.map((l) => {
+				const id = revisionIds[l];
+				const v = id ? submitVersions[id] : undefined;
+				return v ? `${LOCALE_NAMES[l]()} v${v}` : LOCALE_NAMES[l]();
+			})
+			.join(' · ')
+	);
+	function writtenCounts() {
+		const sections = proposed ?? [];
+		const author = sections.filter((s) => s.origin === 'author').length;
+		return { assistant: sections.length - author, author };
+	}
+
+	async function openSubmit() {
+		if (!planned) return notify(m.evdNeedsDraft(), 'error');
+		submitOpen = true;
+		submitReviewers = containerId ? null : [];
+		const params = new URLSearchParams();
+		if (containerId) params.set('container', containerId);
+		for (const id of Object.values(revisionIds)) if (id) params.append('revision', id);
+		if (!params.size) return;
+		const res = await fetch(`/documents/new-evidence/review?${params}`).catch(() => null);
+		const data = res?.ok ? await res.json() : null;
+		submitReviewers = data?.reviewers ?? [];
+		submitVersions = data?.versions ?? {};
+	}
+
+	async function confirmSubmit() {
+		await save(true);
+		submitOpen = false;
+	}
+
+	let withdrawing = $state(false);
+	async function withdrawReview() {
+		const ids = (Object.entries(revisionState) as [DraftLocale, RevisionState][])
+			.filter(([, s]) => s.status === 'in_review')
+			.map(([l]) => revisionIds[l])
+			.filter(Boolean);
+		if (!ids.length) return;
+		withdrawing = true;
+		try {
+			const res = await fetch('/documents/new-evidence/review', {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ revisions: ids })
+			});
+			const data = await res.json().catch(() => ({}));
+			if (!res.ok) return notify(String(data.error ?? m.error()), 'error');
+			await loadRevisionState();
+			notify(m.evdWithdrawn());
+		} finally {
+			withdrawing = false;
+		}
+	}
 
 	/** "Reopen draft and address": the requested change goes to the assistant. */
 	function addressDecision(decision: ReviewerDecision) {
@@ -1052,7 +1239,6 @@
 		showSide = true;
 		sideTab = 'assistant';
 		const sections = proposed;
-		const sourced = sections.filter((s) => s.sources.length).length;
 		const task = startTask(m.evdTaskWrite(), m.evdStepWriting({ count: sections.length }));
 		try {
 			const [first, second] = selectedLocales;
@@ -1067,16 +1253,16 @@
 			});
 			const next: Record<DraftLocale, string> = { ar: '', en: '' };
 			next[first] = body.content;
-			const review = reviewFor(sections);
+			const review = reviewFor(sections, body.content);
 			draftReview = { ar: null, en: null, [first]: review };
 			drafts = next;
 			noteChange(m.evdHistFirstDraft());
 			activeLocale = first;
 			mode = 'edit';
 			const steps: SessionStep[] = [
-				{ text: m.evdStepWrote({ count: sourced }), state: 'done' },
+				{ text: m.evdStepWrote({ count: review.filter((r) => !r.empty).length }), state: 'done' },
 				...sections.flatMap((s, i) =>
-					s.sources.length
+					!review[i].empty
 						? []
 						: [{ text: m.evdStepLeftEmpty({ number: i + 1 }), state: 'done' as const }]
 				)
@@ -1131,6 +1317,200 @@
 		if (!proposed) return;
 		proposed = proposed.filter((_, i) => i !== index);
 		sectionMenu = null;
+	}
+
+	// --- Section menu in the draft (the outline panel, draft mode) -----------------
+	// The same actions as the outline step, on the draft's own "## " sections:
+	// the outline (its titles, purposes and sources) follows when it matches.
+	let draftMenu: number | null = $state(null);
+	// Opened from the outline panel, or from the ⋯ beside a heading in the editor
+	// (then shown at that spot).
+	let draftMenuIn: 'panel' | 'editor' = $state('panel');
+	let draftMenuAt = $state({ x: 0, y: 0 });
+
+	/** The ⋯ beside the nth "## " section in the editor. */
+	function openEditorSectionMenu(section: number, at: { x: number; y: number }) {
+		let seen = -1;
+		const h = outline.findIndex((x) => x.level === 2 && ++seen === section);
+		if (h < 0) return;
+		draftSourcesMenu = false;
+		draftMenuIn = 'editor';
+		draftMenuAt = { x: Math.min(at.x, window.innerWidth - 272), y: at.y };
+		draftMenu = h;
+	}
+	let draftSourcesMenu = $state(false);
+	let renamingHeading: number | null = $state(null);
+	let headingText = $state('');
+	let coveringHeading: number | null = $state(null);
+	let coversText = $state('');
+
+	$effect(() => {
+		if (draftMenu === null) return;
+		const close = (e: PointerEvent) => {
+			if (!(e.target as HTMLElement).closest('[data-draft-section-menu]')) {
+				draftMenu = null;
+				draftSourcesMenu = false;
+			}
+		};
+		window.addEventListener('pointerdown', close);
+		return () => window.removeEventListener('pointerdown', close);
+	});
+
+	/** The heading's section: its lines, from the heading to the next heading
+	 * of the same level or higher. */
+	function sectionRange(h: number) {
+		const lines = activeDraft.split(/\r?\n/);
+		const start = outline[h].line;
+		let end = lines.length;
+		for (let j = h + 1; j < outline.length; j++) {
+			if (outline[j].level <= outline[h].level) {
+				end = outline[j].line;
+				break;
+			}
+		}
+		return { lines, start, end };
+	}
+
+	/** The heading's place among the draft's "## " sections. */
+	function sectionNumber(h: number) {
+		return outline.slice(0, h + 1).filter((x) => x.level === 2).length - 1;
+	}
+
+	/** The matching outline section, when the outline still matches the draft. */
+	function planIndex(h: number): number {
+		if (!proposed?.length || !outline[h]) return -1;
+		// By title first: the author may have added or removed sections in the
+		// draft; then by place, while the counts still agree.
+		const title = outline[h].text.trim().toLowerCase();
+		const byTitle = proposed.findIndex((s) => s.title.trim().toLowerCase() === title);
+		if (byTitle >= 0) return byTitle;
+		const count = outline.filter((x) => x.level === 2).length;
+		return proposed.length === count ? sectionNumber(h) : -1;
+	}
+
+	/** The heading's outline section, added to the outline when it has none
+	 * (a section written straight into the draft). */
+	function ensurePlanIndex(h: number): number {
+		const k = planIndex(h);
+		if (k >= 0) return k;
+		const next = [...(proposed ?? [])];
+		const at = Math.min(sectionNumber(h), next.length);
+		next.splice(at, 0, {
+			id: ++sectionSeq,
+			title: outline[h].text,
+			purpose: '',
+			origin: 'author',
+			ref_ids: [],
+			sources: []
+		});
+		proposed = next;
+		return at;
+	}
+
+	function writeSections(lines: string[], label: string) {
+		drafts = { ...drafts, [activeLocale]: lines.join('\n') };
+		noteChange(label);
+	}
+
+	/** Keep the "drafted / left empty" marks in step with the sections. */
+	function spliceReview(at: number, remove: number, add: (ReviewSection | null)[] = []) {
+		const list = draftReview[activeLocale];
+		if (!list) return;
+		const next = [...list];
+		next.splice(at, remove, ...add);
+		draftReview = { ...draftReview, [activeLocale]: next };
+	}
+
+	/** Rename in the document itself: the heading's text is selected to type over. */
+	function startRenameHeading(h: number) {
+		draftMenu = null;
+		mode = 'edit';
+		requestAnimationFrame(() => editor?.selectHeading(h));
+	}
+
+	function commitRenameHeading() {
+		const h = renamingHeading;
+		renamingHeading = null;
+		const text = headingText.trim();
+		if (h === null || !text || !outline[h] || text === outline[h].text) return;
+		const { lines, start } = sectionRange(h);
+		lines[start] = `${'#'.repeat(outline[h].level)} ${text}`;
+		const k = planIndex(h);
+		if (k >= 0 && proposed)
+			proposed = proposed.map((s, i) => (i === k ? { ...s, title: text } : s));
+		writeSections(lines, m.evdHistSectionRenamed());
+	}
+
+	/** Edited in a box at the menu, over the document. */
+	function startCoversHeading(h: number) {
+		draftMenu = null;
+		coveringHeading = h;
+		const k = planIndex(h);
+		coversText = k >= 0 && proposed ? proposed[k].purpose : '';
+		requestAnimationFrame(() => document.getElementById('draft-covers-box')?.focus());
+	}
+
+	/** What the section covers changes in the outline, and the assistant is
+	 * asked to rewrite the section for it. */
+	function commitCoversHeading() {
+		const h = coveringHeading;
+		coveringHeading = null;
+		const text = coversText.trim();
+		if (h === null || !text || !outline[h]) return;
+		const k = planIndex(h);
+		if (k >= 0 && proposed)
+			proposed = proposed.map((s, i) => (i === k ? { ...s, purpose: text } : s));
+		askPrefill = m.evdRewriteSectionPrefix({ title: outline[h].text, covers: text });
+		sideTab = 'assistant';
+		showSide = true;
+	}
+
+	function toggleHeadingSource(h: number, name: string) {
+		const k = ensurePlanIndex(h);
+		if (!proposed?.[k]) return;
+		const adding = !proposed[k].sources.includes(name);
+		toggleSectionSource(proposed[k].id, name);
+		const item = library.find((i) => displayName(i) === name);
+		if (adding && item && data.aiAvailable && !sourceBusy) {
+			draftMenu = null;
+			draftSourcesMenu = false;
+			sourceBusy = true;
+			writeSectionFrom(sectionNumber(h), item)
+				.catch((err) => notify((err as Error).message || m.error(), 'error'))
+				.finally(() => (sourceBusy = false));
+			return;
+		}
+		const sources = proposed[k].sources;
+		const number = sectionNumber(h);
+		const entry = draftReview[activeLocale]?.[number];
+		if (entry && !entry.empty) spliceReview(number, 1, [{ ...entry, source: sources.join(' · ') }]);
+	}
+
+	function addSectionBelowHeading(h: number) {
+		draftMenu = null;
+		const { lines, end } = sectionRange(h);
+		const title = m.evdNewSection();
+		const before = end > 0 && lines[end - 1].trim() ? [''] : [];
+		lines.splice(end, 0, ...before, `## ${title}`, '', '');
+		const k = planIndex(h);
+		if (k >= 0) {
+			addSection(k + 1);
+			if (proposed) proposed = proposed.map((s, i) => (i === k + 1 ? { ...s, title } : s));
+		}
+		spliceReview(sectionNumber(h) + 1, 0, [null]);
+		writeSections(lines, m.evdHistSectionAdded());
+	}
+
+	function removeHeadingSection(h: number) {
+		draftMenu = null;
+		if (!confirm(m.evdRemoveSectionConfirm({ title: outline[h].text }))) return;
+		const { lines, start, end } = sectionRange(h);
+		const k = planIndex(h);
+		const number = sectionNumber(h);
+		lines.splice(start, end - start);
+		if (k >= 0) removeSection(k);
+		spliceReview(number, 1);
+		writeSections(lines, m.evdHistSectionRemoved());
 	}
 
 	/** From the left outline: open the outline step on that section. */
@@ -1332,10 +1712,26 @@
 		notify(m.evdCoverageChecked({ covered: coveredCount, total: checklist.length }));
 	}
 
+	/** The language the text is written in (by its letters), or null when it has none. */
+	function textLanguage(text: string): DraftLocale | null {
+		const arabic = (text.match(/[\u0600-\u06FF]/g) ?? []).length;
+		const latin = (text.match(/[A-Za-z]/g) ?? []).length;
+		if (!arabic && !latin) return null;
+		return arabic >= latin ? 'ar' : 'en';
+	}
+
+	/** Translate goes to the other language than the text is in: English to
+	 * Arabic, Arabic to English. */
+	function translateTargetFor(from: DraftLocale): DraftLocale {
+		const lang = textLanguage(drafts[from]) ?? from;
+		return lang === 'ar' ? 'en' : 'ar';
+	}
+	const translateTarget = $derived(translateTargetFor(activeLocale));
+
 	async function translate(fromLocale?: DraftLocale) {
 		if (!planned) return notify(m.evdNeedsDraft(), 'error');
 		const from = fromLocale ?? activeLocale;
-		const target: DraftLocale = from === 'ar' ? 'en' : 'ar';
+		const target: DraftLocale = translateTargetFor(from);
 		const sourceText = settlePending(drafts[from]);
 		if (!sourceText.trim()) return notify(m.evdNeedsDraft(), 'error');
 		translating = true;
@@ -1356,7 +1752,9 @@
 			// The translation is proposed in the other version: each change is
 			// highlighted there to accept, edit or ignore. An empty version gets
 			// it all as one addition.
-			translations = { [target]: translationRecord(from, drafts[from]) };
+			// Text in the wrong version (English in the Arabic one) is translated
+			// in place: there is no other version to keep in step.
+			if (target !== from) translations = { [target]: translationRecord(from, drafts[from]) };
 			noteChange(m.evdHistTranslated({ to: LOCALE_NAMES[target](), from: LOCALE_NAMES[from]() }));
 			activeLocale = target;
 			editDraftFromChat(body.content, false, [
@@ -1642,7 +2040,7 @@
 	}
 
 	// The title is already a document in this domain: no autosave until renamed.
-	let nameTaken: { name: string; existing: string | null } | null = $state(null);
+	let nameTaken = $state<{ name: string; existing: string | null } | null>(null);
 	const nameBlocked = $derived(!containerId && !!nameTaken && nameTaken.name === name);
 
 	function renameForClash() {
@@ -1859,6 +2257,34 @@
 		'inline-flex items-center gap-1.5 rounded px-2 py-1 text-xs text-gray-700 hover:bg-gray-100 disabled:opacity-40 disabled:hover:bg-transparent';
 </script>
 
+{#snippet draftSectionItems(h: number, k: number)}
+	<button
+		type="button"
+		class="block w-full rounded-lg px-4 py-2 text-start hover:bg-[#EEF1FF]"
+		role="menuitem"
+		onclick={() => startRenameHeading(h)}>{m.evdRenameSection()}</button
+	>
+	<button
+		type="button"
+		class="block w-full rounded-lg px-4 py-2 text-start hover:bg-[#EEF1FF]"
+		role="menuitem"
+		onclick={() => startCoversHeading(h)}>{m.evdChangeSectionCovers()}</button
+	>
+	<div class="my-1 border-t border-gray-100"></div>
+	<button
+		type="button"
+		class="block w-full rounded-lg px-4 py-2 text-start hover:bg-[#EEF1FF]"
+		role="menuitem"
+		onclick={() => addSectionBelowHeading(h)}>{m.evdAddSectionBelow()}</button
+	>
+	<button
+		type="button"
+		class="block w-full rounded-lg px-4 py-2 text-start hover:bg-red-50 hover:text-red-700"
+		role="menuitem"
+		onclick={() => removeHeadingSection(h)}>{m.evdRemoveSection()}</button
+	>
+{/snippet}
+
 {#snippet selectionTools(info: SelectionInfo)}
 	<SelectionAsk
 		words={info.words}
@@ -1918,30 +2344,68 @@
 					</button>
 				{/each}
 			</div>
-			<span
-				class="rounded px-2 py-0.5 text-xs font-medium {docStatus === 'in_review'
-					? 'bg-[#E6E8FB] text-[#3A2DB0]'
-					: docStatus === 'change_requested'
-						? 'bg-red-100 text-red-800'
-						: docStatus === 'validated' || docStatus === 'published'
-							? 'bg-green-100 text-green-800'
-							: 'bg-amber-100 text-amber-800'}"
-				data-testid="doc-status"
-				>{docStatus === 'in_review'
-					? m.evdStatusInReview()
-					: docStatus === 'change_requested'
-						? m.evdStatusChangesRequested()
-						: docStatus === 'validated' || docStatus === 'published'
-							? m.evdStatusApproved()
-							: m.draft()}</span
-			>
-			<button
-				type="button"
-				class="btn btn-sm bg-amber-300 text-amber-950 hover:bg-amber-400 disabled:bg-amber-100 disabled:text-amber-400"
-				disabled={!planned || busy || locked}
-				onclick={() => save(true)}
-				data-testid="submit-for-review">{m.submitForReview()}</button
-			>
+			{#if !locked}
+				<span
+					class="rounded px-2 py-0.5 text-xs font-medium {docStatus === 'in_review'
+						? 'bg-[#E6E8FB] text-[#3A2DB0]'
+						: docStatus === 'change_requested'
+							? 'bg-red-100 text-red-800'
+							: docStatus === 'validated' || docStatus === 'published'
+								? 'bg-green-100 text-green-800'
+								: 'bg-amber-100 text-amber-800'}"
+					data-testid="doc-status"
+					>{docStatus === 'in_review'
+						? m.evdStatusInReview()
+						: docStatus === 'change_requested'
+							? m.evdStatusChangesRequested()
+							: docStatus === 'validated' || docStatus === 'published'
+								? m.evdStatusApproved()
+								: m.draft()}</span
+				>
+			{/if}
+			{#if docStatus === 'in_review'}
+				<!-- Submitted: a state, not an action; Withdraw takes it back (CISO's review step). -->
+				<span
+					class="inline-flex items-stretch overflow-hidden rounded-lg border border-[#C9CEF5] bg-[#F3F4FE] text-xs font-semibold text-[#3A2DB0]"
+					data-testid="submitted-state"
+				>
+					<span class="inline-flex items-center gap-1.5 px-3 py-1.5">
+						<i class="fa-solid fa-paper-plane"></i>{m.evdSubmitted()}
+						<span class="font-normal text-[#5B52C9]">· {m.evdAwaitingReview()}</span>
+					</span>
+					<button
+						type="button"
+						class="border-s border-[#C9CEF5] bg-white px-3 font-semibold text-gray-700 hover:bg-gray-50 hover:text-gray-900 disabled:opacity-50"
+						disabled={withdrawing}
+						onclick={withdrawReview}
+						data-testid="withdraw-review-header"
+						>{#if withdrawing}<i class="fa-solid fa-spinner fa-spin"
+							></i>{:else}{m.evdWithdraw()}{/if}</button
+					>
+				</span>
+			{:else if docStatus === 'validated' || docStatus === 'published'}
+				<span
+					class="inline-flex items-center gap-1.5 rounded-lg border border-green-200 bg-green-50 px-3 py-1.5 text-xs font-semibold text-green-800"
+					data-testid="approved-state"
+				>
+					<i class="fa-solid fa-circle-check"></i>{docStatus === 'published'
+						? m.evdStatusPublished()
+						: m.evdStatusApproved()}
+				</span>
+			{:else}
+				<button
+					type="button"
+					class="inline-flex items-center gap-1.5 rounded-lg bg-amber-400 px-3.5 py-1.5 text-xs font-semibold text-amber-950 shadow-sm transition hover:bg-amber-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:bg-gray-100 disabled:text-gray-400 disabled:shadow-none"
+					disabled={!planned || busy}
+					title={planned ? '' : m.evdNeedsDraft()}
+					onclick={openSubmit}
+					data-testid="submit-for-review"
+				>
+					{#if busy}<i class="fa-solid fa-spinner fa-spin"></i>{:else}<i
+							class="fa-solid fa-paper-plane"
+						></i>{/if}{docStatus === 'change_requested' ? m.evdResubmit() : m.submitForReview()}
+				</button>
+			{/if}
 			<button
 				type="button"
 				class="text-sm text-gray-700 hover:text-[#1D53DA]"
@@ -1965,15 +2429,68 @@
 				{#if outline.length}
 					<ul class="mt-2 space-y-1">
 						{#each outline as heading, h}
-							<li style="padding-inline-start: {(heading.level - 1) * 0.75}rem">
-								<button
-									type="button"
-									class="flex gap-1.5 text-start text-gray-700 hover:text-[#1D53DA]"
-									onclick={() => jumpTo(h)}
-									>{#if outlineNums[h]}<span class="shrink-0 tabular-nums text-gray-400"
-											>{outlineNums[h]}.</span
-										>{/if}<span>{heading.text}</span></button
-								>
+							{@const menuable = heading.level === 2 && mode === 'edit' && !locked}
+							{@const k = menuable ? planIndex(h) : -1}
+							<li
+								class="group/heading"
+								style="padding-inline-start: {(heading.level - 1) * 0.75}rem"
+							>
+								<div class="flex items-start gap-1">
+									{#if renamingHeading === h}
+										<input
+											id="draft-heading-{h}"
+											class="input h-7 min-w-0 flex-1 px-2 text-xs"
+											bind:value={headingText}
+											onblur={commitRenameHeading}
+											onkeydown={(e) => {
+												if (e.key === 'Enter') commitRenameHeading();
+												if (e.key === 'Escape') renamingHeading = null;
+											}}
+										/>
+									{:else}
+										<button
+											type="button"
+											class="flex min-w-0 flex-1 gap-1.5 text-start text-gray-700 hover:text-[#1D53DA]"
+											onclick={() => jumpTo(h)}
+											>{#if outlineNums[h]}<span class="shrink-0 tabular-nums text-gray-400"
+													>{outlineNums[h]}.</span
+												>{/if}<span>{heading.text}</span></button
+										>
+									{/if}
+									{#if menuable}
+										<div class="relative shrink-0" data-draft-section-menu>
+											<button
+												type="button"
+												class="rounded px-1 text-gray-400 hover:bg-gray-100 hover:text-gray-800 {draftMenu ===
+												h
+													? 'text-gray-800 ring-2 ring-[#4F3BD8]'
+													: 'opacity-0 focus:opacity-100 group-hover/heading:opacity-100'}"
+												aria-label={m.more()}
+												aria-haspopup="menu"
+												aria-expanded={draftMenu === h}
+												data-testid="draft-section-menu"
+												onclick={(ev) => {
+													const r = ev.currentTarget.getBoundingClientRect();
+													draftMenuAt = {
+														x: Math.min(r.left, window.innerWidth - 336),
+														y: r.bottom + 4
+													};
+													draftSourcesMenu = false;
+													draftMenuIn = 'panel';
+													draftMenu = draftMenu === h ? null : h;
+												}}><i class="fa-solid fa-ellipsis"></i></button
+											>
+											{#if draftMenu === h && draftMenuIn === 'panel'}
+												<div
+													class="absolute start-0 top-7 z-30 w-64 rounded-xl border border-gray-200 bg-white p-1.5 text-sm text-gray-900 shadow-xl"
+													role="menu"
+												>
+													{@render draftSectionItems(h, k)}
+												</div>
+											{/if}
+										</div>
+									{/if}
+								</div>
 							</li>
 						{/each}
 					</ul>
@@ -2221,7 +2738,9 @@
 							data-testid="translate"
 						>
 							<i class="fa-solid {translating ? 'fa-spinner fa-spin' : 'fa-rotate'}"
-							></i>{translating ? m.evdTranslating() : m.evdTranslate()}
+							></i>{translating
+								? m.evdTranslating()
+								: m.evdTranslateTo({ language: LOCALE_NAMES[translateTarget]() })}
 						</button>
 						{#if planned}
 							<ChipMenu label={m.evdReviewAs()} icon="fa-eye" panelClass="p-0" testid="review-as">
@@ -2286,7 +2805,7 @@
 							data-testid="save-status"
 							aria-live="polite"
 						>
-							{#if saveState === 'saving'}{m.evdSaving()}{:else if saveState === 'error'}<span
+							{#if locked}{m.evdReadOnly()}{:else if saveState === 'saving'}{m.evdSaving()}{:else if saveState === 'error'}<span
 									class="text-red-600">{m.evdNotSaved()}</span
 								>{:else if !autosave}{m.evdAutosaveOff()}{:else if lastSavedAt}{m.evdAutosavedAt({
 									time: lastSavedAt.toLocaleTimeString(uiLocale, {
@@ -2902,6 +3421,14 @@
 								behind={behindByBlock}
 								{translating}
 								{translatingBlock}
+								translateLabel={m.evdTranslateTo({
+									language:
+										LOCALE_NAMES[
+											translateTargetFor(
+												behindSide ? (translations[behindSide]?.from ?? activeLocale) : activeLocale
+											)
+										]()
+								})}
 								onTranslate={() =>
 									translate(behindSide ? translations[behindSide]?.from : activeLocale)}
 								onTranslateBlock={translateBlock}
@@ -2935,6 +3462,28 @@
 											>
 										</div>
 									{/if}
+									{#if docStatus === 'in_review'}
+										<div
+											class="mb-5 flex flex-wrap items-center gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-gray-900"
+											dir={uiLocale === 'ar' ? 'rtl' : 'ltr'}
+											data-testid="in-review-banner"
+										>
+											<p class="min-w-0 flex-1">
+												<b>{m.evdStatusInReview()}.</b>
+												{submitReviewers?.length
+													? m.evdInReviewSentTo({ count: submitReviewers.length })
+													: m.evdInReviewSent()}
+												{m.evdInReviewLocked()}
+											</p>
+											<button
+												type="button"
+												class="rounded-lg border border-gray-300 bg-white px-3.5 py-1.5 font-medium hover:bg-gray-50 disabled:opacity-50"
+												disabled={withdrawing}
+												onclick={withdrawReview}
+												data-testid="withdraw-review">{m.evdWithdraw()}</button
+											>
+										</div>
+									{/if}
 									{#if nameBlocked && nameTaken}
 										<div
 											class="mb-5 flex flex-wrap items-center gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-gray-900"
@@ -2959,7 +3508,35 @@
 											>
 										</div>
 									{/if}
-									<div class="-mx-6" data-testid="draft-editor">
+									<div
+										class="relative -mx-6"
+										data-testid="draft-editor"
+										aria-busy={!!editorLoading}
+									>
+										{#if editorLoading}
+											<div
+												class="absolute inset-0 z-30 flex items-start justify-center bg-white/70 pt-24 backdrop-blur-[1px]"
+												data-testid="editor-loader"
+											>
+												<div
+													class="sticky top-24 flex items-center gap-3 rounded-xl border border-[#D9DCF7] bg-white px-4 py-3 shadow-lg"
+													role="status"
+												>
+													<span
+														class="h-5 w-5 animate-spin rounded-full border-2 border-[#4F3BD8]/25 border-t-[#4F3BD8]"
+														aria-hidden="true"
+													></span>
+													<span class="text-sm font-medium text-gray-800">{editorLoading}</span>
+												</div>
+											</div>
+										{/if}
+										<input
+											bind:this={sourceInput}
+											type="file"
+											accept=".pdf,.docx,.txt,.md,.markdown,.csv,.json,.xml,.yaml,.yml"
+											class="hidden"
+											onchange={sourcePicked}
+										/>
 										<BlockEditor
 											bind:this={editor}
 											editable={!locked}
@@ -2970,7 +3547,9 @@
 											review={activeReview}
 											onAcceptSection={acceptSection}
 											onAddSource={addSourceFor}
+											addingSource={sourceBusy}
 											selectionTools={data.aiAvailable ? selectionTools : undefined}
+											onSectionMenu={locked ? undefined : openEditorSectionMenu}
 										/>
 									</div>
 								{/if}
@@ -2986,6 +3565,97 @@
 				</div>
 			</div>
 		</main>
+
+		{#if coveringHeading !== null && outline[coveringHeading]}
+			<div
+				class="fixed z-50 w-80 rounded-xl border border-gray-200 bg-white p-3 shadow-xl"
+				style="left: {draftMenuAt.x}px; top: {draftMenuAt.y}px"
+				data-draft-section-menu
+				data-testid="draft-covers"
+			>
+				<p class="text-xs font-semibold text-gray-900">{m.evdChangeSectionCovers()}</p>
+				<p class="mt-0.5 truncate text-xs text-gray-500">{outline[coveringHeading].text}</p>
+				<textarea
+					id="draft-covers-box"
+					class="textarea mt-2 w-full p-2 text-sm"
+					rows="3"
+					bind:value={coversText}
+					onkeydown={(e) => {
+						if (e.key === 'Enter' && !e.shiftKey) {
+							e.preventDefault();
+							commitCoversHeading();
+						}
+						if (e.key === 'Escape') coveringHeading = null;
+					}}
+				></textarea>
+				<div class="mt-2 flex justify-end gap-2">
+					<button
+						type="button"
+						class="rounded-lg px-3 py-1.5 text-xs font-semibold text-gray-700 hover:bg-gray-100"
+						onclick={() => (coveringHeading = null)}>{m.cancel()}</button
+					>
+					<button
+						type="button"
+						class="rounded-lg bg-[#4F3BD8] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#4331C4] disabled:opacity-50"
+						disabled={!coversText.trim()}
+						onclick={commitCoversHeading}>{m.save()}</button
+					>
+				</div>
+			</div>
+		{/if}
+
+		{#if draftMenu !== null && draftMenuIn === 'editor' && outline[draftMenu]}
+			{@const h = draftMenu}
+			{@const k = planIndex(h)}
+			<div
+				class="fixed z-50 w-64 rounded-xl border border-gray-200 bg-white p-1.5 text-sm text-gray-900 shadow-xl"
+				style="left: {draftMenuAt.x}px; top: {draftMenuAt.y}px"
+				role="menu"
+				data-draft-section-menu
+			>
+				{@render draftSectionItems(h, k)}
+			</div>
+		{/if}
+
+		{#if submitOpen}
+			<SubmitReviewDialog
+				reviewers={submitReviewers}
+				versions={submitVersionsText}
+				inSync={!behind.ar && !behind.en}
+				requirementRefs={selectedReqs.map((r) => r.ref_id).filter(Boolean)}
+				controls={data.appliedControls.map((c) => c.name)}
+				sources={scopedLibrary.length}
+				checklist={{ covered: coveredCount, total: checklist.length }}
+				written={writtenCounts()}
+				{busy}
+				onCancel={() => (submitOpen = false)}
+				onSubmit={confirmSubmit}
+			>
+				{#snippet reviewAs()}
+					<ChipMenu label={m.evdReviewAs()} icon="fa-eye" panelClass="p-0">
+						{#snippet children(close)}
+							<ReviewMenu
+								{reviews}
+								locale={uiLocale}
+								running={reviewRunning}
+								onAsk={(role) => {
+									close();
+									submitOpen = false;
+									runReview(role);
+								}}
+								onOpenReview={(id) => {
+									close();
+									submitOpen = false;
+									focusReview = id;
+									sideTab = 'comments';
+									showSide = true;
+								}}
+							/>
+						{/snippet}
+					</ChipMenu>
+				{/snippet}
+			</SubmitReviewDialog>
+		{/if}
 
 		{#if selPicking}
 			<MuhkamPicker

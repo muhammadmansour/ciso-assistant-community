@@ -16,6 +16,8 @@
 		/** Block index being translated on its own. */
 		translatingBlock?: number | null;
 		onTranslate: () => void;
+		/** e.g. "Translate to Arabic". */
+		translateLabel?: string;
 		onTranslateBlock: (index: number) => void;
 	}
 
@@ -27,7 +29,8 @@
 		translating = false,
 		translatingBlock = null,
 		onTranslate,
-		onTranslateBlock
+		onTranslateBlock,
+		translateLabel = ''
 	}: Props = $props();
 
 	const ORDER: Locale[] = ['ar', 'en'];
@@ -50,7 +53,8 @@
 			disabled={translating}
 			onclick={onTranslate}
 		>
-			{#if translating}<i class="fa-solid fa-spinner fa-spin me-1"></i>{/if}{m.evdTranslate()}
+			{#if translating}<i class="fa-solid fa-spinner fa-spin me-1"></i>{/if}{translateLabel ||
+				m.evdTranslate()}
 		</button>
 	</div>
 

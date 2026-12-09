@@ -777,6 +777,13 @@ INSERT_FORMATS = {
     ),
     "brief": "one paragraph of at most 120 words.",
     "summary": "3 to 6 Markdown bullet points with the key points.",
+    "section": (
+        "the body of the section in Markdown: one to three short paragraphs, "
+        "with bullet points where they help. No heading. When CURRENT SECTION "
+        "TEXT is given, return the whole section rewritten: keep what it says, "
+        "drop its guidance lines (starting with ✎), and add or correct the "
+        "content from SOURCE; the current text counts as a source too."
+    ),
 }
 
 INSERT_SYSTEM_PROMPT = """\
@@ -825,8 +832,11 @@ def insert_request(source, fmt, section, context, locale="en") -> dict:
     parts = [
         f"SECTION: {_clip(section, 300).strip() or '(the document as a whole)'}",
         f"SOURCE ({_clip(source.get('kind'), 50) or 'file'}: {name}):\n{text or '(only its name is known)'}",
-        "DOCUMENT CONTEXT:\n" + build_context({**(context or {}), "draft": "", "library": []}),
+        "DOCUMENT CONTEXT:\n" + build_context({**(context or {}), "draft": "", "library": [], "section_text": ""}),
     ]
+    current = _clip((context or {}).get("section_text"), MAX_INDEX_CHARS).strip()
+    if fmt == "section" and current:
+        parts.insert(1, f"CURRENT SECTION TEXT:\n{current}")
     return {
         "prompt": f"Write the {fmt} for the section.",
         "context": "\n\n".join(parts),

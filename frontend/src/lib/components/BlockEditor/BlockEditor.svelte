@@ -40,8 +40,13 @@
 		review?: (ReviewSection | null)[] | null;
 		onAcceptSection?: (index: number) => void;
 		onAddSource?: (index: number) => void;
+		/** A source is being added: "Add source" waits. */
+		addingSource?: boolean;
 		/** Shown under a text selection ("Ask AI about"): gets the selection. */
 		selectionTools?: Snippet<[SelectionInfo]>;
+		/** The ⋯ beside a "## " section heading: its place among the sections and
+		 * where to open the menu (viewport coordinates). */
+		onSectionMenu?: (section: number, at: { x: number; y: number }) => void;
 	}
 
 	export interface SelectionInfo {
@@ -64,7 +69,9 @@
 		review = null,
 		onAcceptSection,
 		onAddSource,
-		selectionTools
+		addingSource = false,
+		selectionTools,
+		onSectionMenu
 	}: Props = $props();
 
 	let host: HTMLDivElement | undefined = $state();
@@ -75,8 +82,17 @@
 	let tick = $state(0);
 	let lastEmitted = '';
 
+	/** The draft has text but the editor shows none yet: still rendering. */
+	const rendering = $derived.by(() => {
+		void tick;
+		if (!editor) return true;
+		const doc = editor.state.doc;
+		return value.trim() !== '' && doc.childCount <= 1 && doc.textContent.trim() === '';
+	});
+
 	// --- Side menu -------------------------------------------------------------
 	let hoverPos: number | null = $state(null);
+
 	let hoverEl: HTMLElement | null = null;
 	let sideTop = $state(0);
 	let blockMenuOpen = $state(false);
@@ -127,7 +143,10 @@
 						protocols: ['document', 'mailto'],
 						HTMLAttributes: { rel: 'noopener noreferrer', target: null }
 					},
-					dropcursor: { color: 'rgb(var(--color-primary-500) / 0.6)', width: 3 }
+					dropcursor: {
+						color: 'color-mix(in oklab, var(--color-primary-500) 60%, transparent)',
+						width: 3
+					}
 				}),
 				TaskList,
 				TaskItem.configure({ nested: true }),
@@ -200,10 +219,17 @@
 			accept: m.blkSuggestionAccept(),
 			nothingTitle: m.blkReviewNothingTitle(),
 			nothingBody: m.blkReviewNothingBody(),
-			addSource: m.blkReviewAddSource()
+			addSource: addingSource ? m.blkReviewAddingSource() : m.blkReviewAddSource(),
+			more: m.more()
 		};
 		store.onAccept = (i: number) => onAcceptSection?.(i);
 		store.onAddSource = (i: number) => onAddSource?.(i);
+		store.onMenu = onSectionMenu
+			? (i: number, b: HTMLElement) => {
+					const r = b.getBoundingClientRect();
+					onSectionMenu?.(i, { x: r.left, y: r.bottom + 4 });
+				}
+			: undefined;
 		// Untracked: the redraw bumps `tick`, which must not re-run this effect.
 		const ed = editor;
 		untrack(() =>
@@ -451,6 +477,30 @@
 		if (found === null) return;
 		const dom = editor.view.nodeDOM(found);
 		if (dom instanceof HTMLElement) dom.scrollIntoView({ behavior: 'smooth', block: 'start' });
+	}
+
+	/** Select the text of the nth heading (as in scrollToHeading), to type over it. */
+	export function selectHeading(index: number) {
+		if (!editor) return;
+		let seen = 0;
+		let range: { from: number; to: number } | null = null;
+		editor.state.doc.descendants((node, pos) => {
+			if (range) return false;
+			if (node.type.name === 'heading' && node.attrs.level <= 3) {
+				if (seen === index) range = { from: pos + 1, to: pos + node.nodeSize - 1 };
+				seen++;
+				return false;
+			}
+			return true;
+		});
+		if (!range) return;
+		const { from, to } = range;
+		editor.chain().focus().setTextSelection({ from, to }).run();
+		const dom = editor.view.domAtPos(from).node;
+		(dom instanceof HTMLElement ? dom : dom.parentElement)?.scrollIntoView({
+			behavior: 'smooth',
+			block: 'center'
+		});
 	}
 
 	export function scrollToHeading(index: number) {
@@ -905,7 +955,22 @@
 	onmousemove={onHostMove}
 	onmouseleave={onHostLeave}
 >
-	<div bind:this={mount} class="bn-editor"></div>
+	<div bind:this={mount} class="bn-editor" class:bn-rendering={rendering}></div>
+
+	{#if rendering}
+		<div class="bn-loader" role="status" aria-live="polite" data-testid="editor-rendering">
+			<div class="bn-loader-badge">
+				<span class="bn-loader-spin" aria-hidden="true"></span>{m.blkRendering()}
+			</div>
+			<div class="bn-skel bn-skel-h"></div>
+			<div class="bn-skel"></div>
+			<div class="bn-skel"></div>
+			<div class="bn-skel bn-skel-short"></div>
+			<div class="bn-skel bn-skel-h"></div>
+			<div class="bn-skel"></div>
+			<div class="bn-skel bn-skel-short"></div>
+		</div>
+	{/if}
 
 	<!-- Side menu: add a block, drag or open the block's menu -->
 	{#if editable && hoverPos !== null}
@@ -1006,8 +1071,8 @@
 		</div>
 	{/if}
 
-	<!-- Formatting toolbar over selected text -->
-	{#if toolbar}
+	<!-- Formatting toolbar over selected text (not while the block menu is open) -->
+	{#if toolbar && !slash}
 		<!-- svelte-ignore a11y_no_static_element_interactions -->
 		<div
 			class="bn-toolbar"
@@ -1117,7 +1182,7 @@
 		</div>
 	{/if}
 
-	{#if selPanel && selectionTools && editable}
+	{#if selPanel && selectionTools && editable && !slash}
 		<!-- svelte-ignore a11y_no_static_element_interactions -->
 		<div
 			class="absolute z-30 w-[30rem] max-w-[calc(100%-1rem)]"
@@ -1236,13 +1301,13 @@
 		opacity: 0.6;
 	}
 	.bn-editor :global(.bn-content blockquote) {
-		border-inline-start: 3px solid rgb(var(--color-surface-300));
+		border-inline-start: 3px solid var(--color-surface-300);
 		padding-inline-start: 1em;
-		color: rgb(var(--color-surface-600));
+		color: var(--color-surface-600);
 	}
 	.bn-editor :global(.bn-content pre) {
-		background: rgb(var(--color-surface-900));
-		color: rgb(var(--color-surface-50));
+		background: var(--color-surface-900);
+		color: var(--color-surface-50);
 		border-radius: 6px;
 		padding: 12px 16px;
 		font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
@@ -1251,7 +1316,7 @@
 		white-space: pre-wrap;
 	}
 	.bn-editor :global(.bn-content code) {
-		background: rgb(var(--color-surface-200) / 0.7);
+		background: color-mix(in oklab, var(--color-surface-200) 70%, transparent);
 		border-radius: 4px;
 		padding: 0.1em 0.3em;
 		font-size: 0.875em;
@@ -1263,14 +1328,14 @@
 		color: inherit;
 	}
 	.bn-editor :global(.bn-content a) {
-		color: rgb(var(--color-primary-600));
+		color: var(--color-primary-600);
 		text-decoration: underline;
 		text-underline-offset: 2px;
 		cursor: text;
 	}
 	.bn-editor :global(.bn-content hr) {
 		border: none;
-		border-top: 1px solid rgb(var(--color-surface-300));
+		border-top: 1px solid var(--color-surface-300);
 		margin-block: 12px;
 	}
 	.bn-editor :global(.bn-content img) {
@@ -1279,7 +1344,7 @@
 		display: inline-block;
 	}
 	.bn-editor :global(.bn-content img.ProseMirror-selectednode) {
-		outline: 2px solid rgb(var(--color-primary-500));
+		outline: 2px solid var(--color-primary-500);
 	}
 	.bn-editor :global(.bn-content table) {
 		border-collapse: collapse;
@@ -1289,25 +1354,25 @@
 	}
 	.bn-editor :global(.bn-content th),
 	.bn-editor :global(.bn-content td) {
-		border: 1px solid rgb(var(--color-surface-300));
+		border: 1px solid var(--color-surface-300);
 		padding: 6px 10px;
 		vertical-align: top;
 		text-align: start;
 		position: relative;
 	}
 	.bn-editor :global(.bn-content th) {
-		background: rgb(var(--color-surface-100));
+		background: var(--color-surface-100);
 		font-weight: 600;
 	}
 	.bn-editor :global(.bn-content .selectedCell::after) {
 		content: '';
 		position: absolute;
 		inset: 0;
-		background: rgb(var(--color-primary-500) / 0.15);
+		background: color-mix(in oklab, var(--color-primary-500) 15%, transparent);
 		pointer-events: none;
 	}
 	.bn-editor :global(.bn-content > .ProseMirror-selectednode) {
-		background: rgb(var(--color-primary-500) / 0.08);
+		background: color-mix(in oklab, var(--color-primary-500) 8%, transparent);
 		border-radius: 4px;
 	}
 	.bn-editor :global(.bn-content .is-empty::before) {
@@ -1315,7 +1380,7 @@
 		float: inline-start;
 		height: 0;
 		pointer-events: none;
-		color: rgb(var(--color-surface-400));
+		color: var(--color-surface-400);
 	}
 	.bn-readonly .bn-editor :global(.bn-content .is-empty::before) {
 		content: none;
@@ -1347,6 +1412,26 @@
 	}
 	.bn-editor :global(.bn-review-source i) {
 		font-size: 12px;
+	}
+	.bn-editor :global(.bn-section-heading) {
+		position: relative;
+		padding-inline-end: 36px;
+	}
+	.bn-editor :global(.bn-review-more) {
+		position: absolute;
+		inset-inline-end: 0;
+		top: 50%;
+		transform: translateY(-50%);
+		padding: 2px 8px;
+		border-radius: 6px;
+		font-size: 14px;
+		font-weight: 400;
+		color: var(--color-surface-500);
+		line-height: 20px;
+	}
+	.bn-editor :global(.bn-review-more:hover) {
+		background: var(--color-surface-100);
+		color: var(--color-surface-900);
 	}
 	.bn-editor :global(.bn-review-accept) {
 		margin-inline-start: auto;
@@ -1415,7 +1500,7 @@
 	.bn-editor :global(.bn-suggestion.is-remove .bn-suggestion-body) {
 		text-decoration: line-through;
 		text-decoration-color: rgb(220 38 38 / 0.7);
-		color: rgb(var(--color-surface-500));
+		color: var(--color-surface-500);
 	}
 	.bn-editor :global(.bn-suggestion-footer) {
 		margin-top: 8px;
@@ -1423,8 +1508,8 @@
 	}
 	.bn-editor :global(.bn-suggestion-source) {
 		font-size: 12px;
-		color: rgb(var(--color-surface-500));
-		border-top: 1px solid rgb(var(--color-surface-200));
+		color: var(--color-surface-500);
+		border-top: 1px solid var(--color-surface-200);
 		padding-top: 6px;
 		margin-bottom: 8px;
 	}
@@ -1445,11 +1530,11 @@
 		background: #3f2fc0;
 	}
 	.bn-editor :global(.bn-sg-edit) {
-		border: 1px solid rgb(var(--color-surface-300));
+		border: 1px solid var(--color-surface-300);
 		background: white;
 	}
 	.bn-editor :global(.bn-sg-ignore) {
-		color: rgb(var(--color-surface-600));
+		color: var(--color-surface-600);
 	}
 	.bn-editor :global(.bn-sg-ignore:hover) {
 		text-decoration: underline;
@@ -1472,12 +1557,12 @@
 		justify-content: center;
 		border-radius: 4px;
 		font-size: 12px;
-		color: rgb(var(--color-surface-400));
+		color: var(--color-surface-400);
 		transition: background-color 0.1s;
 	}
 	.bn-side-button:hover {
-		background: rgb(var(--color-surface-200) / 0.8);
-		color: rgb(var(--color-surface-700));
+		background: color-mix(in oklab, var(--color-surface-200) 80%, transparent);
+		color: var(--color-surface-700);
 	}
 	.bn-drag-handle {
 		cursor: grab;
@@ -1486,12 +1571,82 @@
 		cursor: grabbing;
 	}
 
+	/* ---- Rendering loader --------------------------------------------------- */
+	.bn-rendering {
+		visibility: hidden;
+	}
+	.bn-loader {
+		position: absolute;
+		inset: 0;
+		z-index: 25;
+		padding: 24px 48px;
+		display: flex;
+		flex-direction: column;
+		gap: 12px;
+		pointer-events: none;
+	}
+	.bn-loader-badge {
+		align-self: center;
+		display: inline-flex;
+		align-items: center;
+		gap: 8px;
+		margin-bottom: 8px;
+		padding: 6px 12px;
+		border-radius: 999px;
+		border: 1px solid #d9dcf7;
+		background: #f3f4fe;
+		color: #3a2db0;
+		font-size: 12px;
+		font-weight: 600;
+	}
+	.bn-loader-spin {
+		width: 14px;
+		height: 14px;
+		border-radius: 999px;
+		border: 2px solid rgb(79 59 216 / 0.25);
+		border-top-color: #4f3bd8;
+		animation: bn-spin 0.8s linear infinite;
+	}
+	.bn-skel {
+		height: 12px;
+		border-radius: 6px;
+		background: linear-gradient(
+			90deg,
+			var(--color-surface-100) 25%,
+			var(--color-surface-200) 50%,
+			var(--color-surface-100) 75%
+		);
+		background-size: 200% 100%;
+		animation: bn-shimmer 1.4s ease-in-out infinite;
+	}
+	.bn-skel-h {
+		height: 20px;
+		width: 55%;
+		margin-top: 8px;
+	}
+	.bn-skel-short {
+		width: 70%;
+	}
+	@keyframes bn-spin {
+		to {
+			transform: rotate(360deg);
+		}
+	}
+	@keyframes bn-shimmer {
+		from {
+			background-position: 200% 0;
+		}
+		to {
+			background-position: -200% 0;
+		}
+	}
+
 	/* ---- Menus ------------------------------------------------------------ */
 	.bn-menu {
 		position: absolute;
 		z-index: 40;
-		background: rgb(var(--color-surface-50));
-		border: 1px solid rgb(var(--color-surface-200));
+		background: var(--color-surface-50);
+		border: 1px solid var(--color-surface-200);
 		border-radius: 8px;
 		box-shadow:
 			0 4px 12px rgb(0 0 0 / 0.08),
@@ -1500,8 +1655,8 @@
 	}
 	:global(.dark) .bn-menu,
 	:global(.dark) .bn-toolbar {
-		background: rgb(var(--color-surface-900));
-		border-color: rgb(var(--color-surface-700));
+		background: var(--color-surface-900);
+		border-color: var(--color-surface-700);
 	}
 	.bn-block-menu {
 		top: 28px;
@@ -1526,28 +1681,28 @@
 		text-align: start;
 	}
 	.bn-menu-item:hover {
-		background: rgb(var(--color-surface-100));
+		background: var(--color-surface-100);
 	}
 	:global(.dark) .bn-menu-item:hover,
 	:global(.dark) .bn-slash-item[data-active='true'] {
-		background: rgb(var(--color-surface-800));
+		background: var(--color-surface-800);
 	}
 	.bn-menu-icon {
 		width: 16px;
 		text-align: center;
-		color: rgb(var(--color-surface-500));
+		color: var(--color-surface-500);
 		font-size: 12px;
 	}
 	.bn-menu-label {
 		padding: 8px 8px 4px;
 		font-size: 11px;
 		font-weight: 600;
-		color: rgb(var(--color-surface-500));
+		color: var(--color-surface-500);
 	}
 	.bn-menu-empty {
 		padding: 10px 12px;
 		font-size: 13px;
-		color: rgb(var(--color-surface-500));
+		color: var(--color-surface-500);
 	}
 	.bn-text-icon {
 		font-weight: 700;
@@ -1569,7 +1724,7 @@
 		border-radius: 6px;
 	}
 	.bn-slash-item[data-active='true'] {
-		background: rgb(var(--color-surface-100));
+		background: var(--color-surface-100);
 	}
 	.bn-slash-icon {
 		width: 40px;
@@ -1579,15 +1734,15 @@
 		align-items: center;
 		justify-content: center;
 		border-radius: 6px;
-		border: 1px solid rgb(var(--color-surface-200));
-		background: rgb(var(--color-surface-50));
-		color: rgb(var(--color-surface-600));
+		border: 1px solid var(--color-surface-200);
+		background: var(--color-surface-50);
+		color: var(--color-surface-600);
 		font-size: 15px;
 	}
 	:global(.dark) .bn-slash-icon {
-		background: rgb(var(--color-surface-800));
-		border-color: rgb(var(--color-surface-700));
-		color: rgb(var(--color-surface-300));
+		background: var(--color-surface-800);
+		border-color: var(--color-surface-700);
+		color: var(--color-surface-300);
 	}
 	.bn-slash-icon .bn-text-icon {
 		font-size: 14px;
@@ -1601,7 +1756,7 @@
 	.bn-slash-hint {
 		display: block;
 		font-size: 12px;
-		color: rgb(var(--color-surface-500));
+		color: var(--color-surface-500);
 		line-height: 1.3;
 		white-space: nowrap;
 		overflow: hidden;
@@ -1612,11 +1767,11 @@
 		font-size: 10px;
 		padding: 2px 6px;
 		border-radius: 4px;
-		background: rgb(var(--color-surface-100));
-		color: rgb(var(--color-surface-500));
+		background: var(--color-surface-100);
+		color: var(--color-surface-500);
 	}
 	:global(.dark) .bn-slash-badge {
-		background: rgb(var(--color-surface-800));
+		background: var(--color-surface-800);
 	}
 
 	/* ---- Formatting toolbar ----------------------------------------------- */
@@ -1628,8 +1783,8 @@
 		align-items: center;
 		gap: 2px;
 		padding: 3px;
-		background: rgb(var(--color-surface-50));
-		border: 1px solid rgb(var(--color-surface-200));
+		background: var(--color-surface-50);
+		border: 1px solid var(--color-surface-200);
 		border-radius: 8px;
 		box-shadow:
 			0 4px 12px rgb(0 0 0 / 0.1),
@@ -1646,29 +1801,29 @@
 		gap: 6px;
 		border-radius: 5px;
 		font-size: 12px;
-		color: rgb(var(--color-surface-700));
+		color: var(--color-surface-700);
 	}
 	:global(.dark) .bn-tool {
-		color: rgb(var(--color-surface-200));
+		color: var(--color-surface-200);
 	}
 	.bn-tool-wide {
 		font-size: 13px;
 		padding: 0 8px;
 	}
 	.bn-tool:hover {
-		background: rgb(var(--color-surface-100));
+		background: var(--color-surface-100);
 	}
 	:global(.dark) .bn-tool:hover {
-		background: rgb(var(--color-surface-800));
+		background: var(--color-surface-800);
 	}
 	.bn-tool-active {
-		background: rgb(var(--color-primary-500) / 0.15);
-		color: rgb(var(--color-primary-700));
+		background: color-mix(in oklab, var(--color-primary-500) 15%, transparent);
+		color: var(--color-primary-700);
 	}
 	.bn-tool-sep {
 		width: 1px;
 		height: 18px;
-		background: rgb(var(--color-surface-200));
+		background: var(--color-surface-200);
 		margin: 0 2px;
 	}
 	.bn-link-input {
@@ -1676,12 +1831,12 @@
 		height: 28px;
 		font-size: 13px;
 		padding: 0 6px;
-		border: 1px solid rgb(var(--color-surface-200));
+		border: 1px solid var(--color-surface-200);
 		border-radius: 5px;
 		background: transparent;
 		outline: none;
 	}
 	.bn-link-input:focus {
-		border-color: rgb(var(--color-primary-500));
+		border-color: var(--color-primary-500);
 	}
 </style>

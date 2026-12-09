@@ -116,7 +116,9 @@
 				>
 					<span class="block text-sm font-semibold text-[#1D53DA]">{m.evdMenuNew()}</span>
 					<span class="block text-xs text-gray-600">
-						{from?.kind === 'requirement_assessment' ? m.evdMenuNewHintRequirement() : m.evdMenuNewHint()}
+						{from?.kind === 'requirement_assessment'
+							? m.evdMenuNewHintRequirement()
+							: m.evdMenuNewHint()}
 					</span>
 				</button>
 				{#if from}
@@ -142,13 +144,18 @@
 					<button
 						type="button"
 						role="menuitem"
-						class="mt-1 block w-full rounded-lg px-3 py-2 text-start hover:bg-gray-50"
+						class="mt-1 block w-full cursor-not-allowed rounded-lg px-3 py-2 text-start opacity-50"
+						disabled
+						aria-disabled="true"
+						title={m.evdComingSoon()}
 						onclick={fromLastCycle}
 						data-testid="draft-evidence-last-cycle"
 					>
 						<span class="block text-sm text-gray-900">{m.evdMenuLastCycle()}</span>
 						<span class="block text-xs text-gray-500">
-							{from.kind === 'applied_control' ? m.evdMenuLastCycleHint() : m.evdMenuLastCycleHintRequirement()}
+							{from.kind === 'applied_control'
+								? m.evdMenuLastCycleHint()
+								: m.evdMenuLastCycleHintRequirement()}
 						</span>
 					</button>
 				{/if}

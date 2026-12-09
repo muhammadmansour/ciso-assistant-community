@@ -201,5 +201,26 @@ export const POST: RequestHandler = async ({ request, fetch, locals }) => {
 		}
 	}
 
-	return json({ id: containerId, revisions, submitted: !!body.submit, contextSaved, adopted });
+	// Sent for review: the document becomes evidence for its controls and
+	// requirements (one evidence record, kept up to date on later versions).
+	let evidence: {
+		evidence: string | null;
+		applied_controls: string[];
+		requirement_assessments: string[];
+	} | null = null;
+	if (body.submit) {
+		const res = await fetch(`${BASE_API_URL}/document-containers/${containerId}/link-evidence/`, {
+			method: 'POST'
+		});
+		evidence = res.ok ? await res.json().catch(() => null) : null;
+	}
+
+	return json({
+		id: containerId,
+		revisions,
+		submitted: !!body.submit,
+		contextSaved,
+		adopted,
+		evidence
+	});
 };

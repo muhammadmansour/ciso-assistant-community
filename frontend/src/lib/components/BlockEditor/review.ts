@@ -27,6 +27,7 @@ export interface ReviewLabels {
 	nothingTitle: string;
 	nothingBody: string;
 	addSource: string;
+	more: string;
 }
 
 interface ReviewStorage {
@@ -34,6 +35,8 @@ interface ReviewStorage {
 	labels: ReviewLabels;
 	onAccept?: (index: number) => void;
 	onAddSource?: (index: number) => void;
+	/** The section's ⋯ menu, opened at the button. */
+	onMenu?: (index: number, button: HTMLElement) => void;
 }
 
 export const reviewKey = new PluginKey('draftReview');
@@ -64,12 +67,33 @@ function button(cls: string, text: string, onClick: () => void) {
 	return b;
 }
 
+/** The section's ⋯, always shown at the end of its heading. */
+function menuButton(store: ReviewStorage, index: number): HTMLElement | null {
+	if (!store.onMenu) return null;
+	const b = el('button', 'bn-review-more');
+	b.type = 'button';
+	b.contentEditable = 'false';
+	b.title = store.labels.more;
+	b.setAttribute('aria-label', store.labels.more);
+	b.setAttribute('aria-haspopup', 'menu');
+	b.dataset.testid = 'editor-section-dots';
+	b.append(el('i', 'fa-solid fa-ellipsis'));
+	b.addEventListener('mousedown', (e) => e.preventDefault());
+	b.addEventListener('click', (e) => {
+		e.preventDefault();
+		e.stopPropagation();
+		store.onMenu?.(index, b);
+	});
+	return b;
+}
+
 function build(doc: PMNode, store: ReviewStorage): DecorationSet {
-	if (!store.sections.some(Boolean)) return DecorationSet.empty;
+	if (!store.sections.some(Boolean) && !store.onMenu) return DecorationSet.empty;
 	const decorations: Decoration[] = [];
 
 	// Group top-level blocks under their level-2 heading.
-	const groups: { index: number; headingEnd: number; blocks: { node: PMNode; pos: number }[] }[] = [];
+	const groups: { index: number; headingEnd: number; blocks: { node: PMNode; pos: number }[] }[] =
+		[];
 	let current: (typeof groups)[number] | null = null;
 	let h2 = -1;
 	doc.forEach((node, pos) => {
@@ -79,6 +103,17 @@ function build(doc: PMNode, store: ReviewStorage): DecorationSet {
 				h2++;
 				current = { index: h2, headingEnd: pos + node.nodeSize, blocks: [] };
 				groups.push(current);
+				if (store.onMenu) {
+					const index = h2;
+					decorations.push(
+						Decoration.node(pos, pos + node.nodeSize, { class: 'bn-section-heading' }),
+						Decoration.widget(pos + node.nodeSize - 1, () => menuButton(store, index)!, {
+							side: 1,
+							key: `dots-${index}`,
+							ignoreSelection: true
+						})
+					);
+				}
 			}
 			return;
 		}
@@ -93,7 +128,9 @@ function build(doc: PMNode, store: ReviewStorage): DecorationSet {
 		if (entry.empty) {
 			if (!isPlaceholderOnly(blocks.map((b) => b.node))) continue; // the author wrote it
 			for (const b of blocks)
-				decorations.push(Decoration.node(b.pos, b.pos + b.node.nodeSize, { class: 'bn-review-hidden' }));
+				decorations.push(
+					Decoration.node(b.pos, b.pos + b.node.nodeSize, { class: 'bn-review-hidden' })
+				);
 			decorations.push(
 				Decoration.widget(
 					group.headingEnd,
@@ -101,14 +138,19 @@ function build(doc: PMNode, store: ReviewStorage): DecorationSet {
 						const box = el('div', 'bn-review-empty');
 						box.contentEditable = 'false';
 						const text = el('p', 'bn-review-empty-text');
-						text.append(el('strong', '', store.labels.nothingTitle), ` ${store.labels.nothingBody}`);
+						text.append(
+							el('strong', '', store.labels.nothingTitle),
+							` ${store.labels.nothingBody}`
+						);
 						box.append(
 							text,
-							button('bn-review-add', `+ ${store.labels.addSource}`, () => store.onAddSource?.(index))
+							button('bn-review-add', `+ ${store.labels.addSource}`, () =>
+								store.onAddSource?.(index)
+							)
 						);
 						return box;
 					},
-					{ side: 1, key: `empty-${index}`, ignoreSelection: true }
+					{ side: 1, key: `empty-${index}-${store.labels.addSource}`, ignoreSelection: true }
 				)
 			);
 			continue;
@@ -116,7 +158,11 @@ function build(doc: PMNode, store: ReviewStorage): DecorationSet {
 
 		if (!blocks.length) continue;
 		blocks.forEach((b, i) => {
-			const cls = ['bn-review-mark', i === 0 ? 'is-first' : '', i === blocks.length - 1 ? 'is-last' : '']
+			const cls = [
+				'bn-review-mark',
+				i === 0 ? 'is-first' : '',
+				i === blocks.length - 1 ? 'is-last' : ''
+			]
 				.filter(Boolean)
 				.join(' ');
 			decorations.push(Decoration.node(b.pos, b.pos + b.node.nodeSize, { class: cls }));
@@ -137,7 +183,11 @@ function build(doc: PMNode, store: ReviewStorage): DecorationSet {
 					);
 					return line;
 				},
-				{ side: -1, key: `source-${index}-${entry.source}`, ignoreSelection: true }
+				{
+					side: -1,
+					key: `source-${index}-${entry.source}`,
+					ignoreSelection: true
+				}
 			)
 		);
 	}
@@ -150,7 +200,14 @@ export const DraftReview = Extension.create<Record<string, never>, ReviewStorage
 	addStorage() {
 		return {
 			sections: [],
-			labels: { source: 'Source', accept: 'Accept', nothingTitle: '', nothingBody: '', addSource: '' }
+			labels: {
+				source: 'Source',
+				accept: 'Accept',
+				nothingTitle: '',
+				nothingBody: '',
+				addSource: '',
+				more: 'More'
+			}
 		};
 	},
 
