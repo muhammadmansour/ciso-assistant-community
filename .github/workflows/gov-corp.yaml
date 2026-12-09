@@ -79,7 +79,7 @@ jobs:
         run: |
           ssh -i ~/.ssh/id_rsa_corp_instance ${{ secrets.SSH_USER_PP_INSTANCE }}@${{ secrets.SSH_HOST_PP_INSTANCE }} \
             "bash -ilc 'cd ~/ciso-assistant-community/frontend && \
-             pnpm install --prod --frozen-lockfile && \
+             pnpm install --prod --frozen-lockfile --ignore-scripts && \
              cd ../backend && \
              poetry run python manage.py migrate --noinput && \
              cd .. && \
@@ -115,7 +115,7 @@ jobs:
         run: |
           ssh -i ~/.ssh/id_rsa_gov_instance ${{ secrets.SSH_USER_SINGLEVIEW_INSTANCE }}@${{ secrets.SSH_HOST_SINGLEVIEW_INSTANCE }} \
             "bash -ilc 'cd ~/ciso-assistant-community/frontend && \
-             pnpm install --prod --frozen-lockfile && \
+             pnpm install --prod --frozen-lockfile --ignore-scripts && \
              cd ../backend && \
              poetry run python manage.py migrate --noinput && \
              cd .. && \
