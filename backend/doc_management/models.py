@@ -452,6 +452,14 @@ class DocumentTemplate(AbstractBaseModel, FolderMixin, I18nObjectMixin):
     )
     content = models.TextField(blank=True)
     builtin = models.BooleanField(default=False)
+    # The requirements whose evidence follows this template. Its headings are the
+    # 4th source of the "What this document should cover" prompt.
+    requirements = models.ManyToManyField(
+        "core.RequirementNode",
+        blank=True,
+        related_name="document_templates",
+        verbose_name=_("Requirements"),
+    )
     fields_to_check = ["ref_id", "locale"]
 
     class Meta:
@@ -511,6 +519,380 @@ class DocumentReference(AbstractBaseModel):
         return f"{self.source_container_id} -> {self.target_container_id}"
 
 
+def validate_list(value):
+    if not isinstance(value, list):
+        raise ValidationError(_("Must be a list."))
+
+
+def validate_locale_lists(value):
+    """``{"en": [...], "ar": [...]}``: each value a list."""
+    if not isinstance(value, dict) or not all(
+        isinstance(k, str) and isinstance(v, list) for k, v in value.items()
+    ):
+        raise ValidationError(_("Give an object of lists keyed by language."))
+
+
+class RequirementCoverageChecklist(AbstractBaseModel):
+    """The AI-written "What this document should cover" items of one
+    requirement, kept so the model is asked once per requirement and language.
+
+    `items` maps a language to a list of ``{"text", "source"}``."""
+
+    requirement = models.OneToOneField(
+        "core.RequirementNode",
+        on_delete=models.CASCADE,
+        related_name="coverage_checklist",
+        verbose_name=_("Requirement"),
+    )
+    items = models.JSONField(
+        default=dict, blank=True, validators=[validate_locale_lists], verbose_name=_("Items")
+    )
+    fields_to_check = []
+
+    class Meta:
+        verbose_name = _("Requirement coverage checklist")
+        verbose_name_plural = _("Requirement coverage checklists")
+
+    def save(self, *args, **kwargs):
+        validate_locale_lists(self.items)
+        super().save(*args, **kwargs)
+
+    def items_for(self, locale: str) -> list:
+        return list(self.items.get(locale) or [])
+
+    def __str__(self):
+        return str(self.requirement)
+
+
+class DocumentDraftContext(AbstractBaseModel):
+    """What a drafted document was made for: its drafting config and the requirements,
+    controls and audits it was started from."""
+
+    container = models.OneToOneField(
+        DocumentContainer, on_delete=models.CASCADE, related_name="draft_context"
+    )
+    # The key of the drafting config (doc_management/blueprints/<key>.yaml).
+    blueprint_key = models.CharField(max_length=50, blank=True, default="")
+    requirement_assessments = models.ManyToManyField(
+        "core.RequirementAssessment", blank=True, related_name="drafted_documents"
+    )
+    applied_controls = models.ManyToManyField(
+        "core.AppliedControl", blank=True, related_name="drafted_documents"
+    )
+    compliance_assessments = models.ManyToManyField(
+        "core.ComplianceAssessment", blank=True, related_name="drafted_documents"
+    )
+    created_by = models.ForeignKey(
+        User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
+    )
+    fields_to_check = []
+
+    class Meta:
+        verbose_name = _("Document draft context")
+        verbose_name_plural = _("Document draft contexts")
+
+    def __str__(self):
+        return f"{self.container} ({self.blueprint_key or '-'})"
+
+
+class CoverageItem(AbstractBaseModel):
+    """One line of "What this document should cover", kept with the document so
+    it is written once and its ticks survive."""
+
+    class Source(models.TextChoices):
+        DESCRIPTION = "description", _("Description")
+        TYPICAL_EVIDENCE = "typical_evidence", _("Typical evidence")
+        QUESTION = "question", _("Question")
+        TEMPLATE = "template", _("Template")
+
+    class Status(models.TextChoices):
+        OPEN = "open", _("Open")
+        COVERED = "covered", _("Covered")
+        WAIVED = "waived", _("Waived")
+
+    class GeneratedBy(models.TextChoices):
+        AI = "ai", _("AI")
+        RULES = "rules", _("Rules")
+
+    container = models.ForeignKey(
+        DocumentContainer, on_delete=models.CASCADE, related_name="coverage_items"
+    )
+    requirement = models.ForeignKey(
+        "core.RequirementNode",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+    )
+    requirement_assessment = models.ForeignKey(
+        "core.RequirementAssessment",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+    )
+    text = models.CharField(max_length=300)
+    source = models.CharField(
+        max_length=20, choices=Source.choices, default=Source.DESCRIPTION
+    )
+    status = models.CharField(max_length=10, choices=Status.choices, default=Status.OPEN)
+    covered_by_section = models.CharField(max_length=300, blank=True)
+    generated_by = models.CharField(
+        max_length=10, choices=GeneratedBy.choices, default=GeneratedBy.RULES
+    )
+    order = models.PositiveIntegerField(default=0)
+    fields_to_check = []
+
+    class Meta:
+        ordering = ["order"]
+        verbose_name = _("Coverage item")
+        verbose_name_plural = _("Coverage items")
+
+    def __str__(self):
+        return self.text
+
+
+class DraftWorkspace(AbstractBaseModel):
+    """A document being drafted, from the first visit to the drafting page.
+    Its id travels in the page's URL, so a reload finds the same library and
+    sessions. Private to its author until the document is saved, when it is
+    attached to the document."""
+
+    folder = models.ForeignKey(Folder, on_delete=models.CASCADE, related_name="+")
+    created_by = models.ForeignKey(
+        User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
+    )
+    container = models.OneToOneField(
+        DocumentContainer,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="workspace",
+    )
+    # Set once the author's library was saved: from then on it replaces the
+    # page's starting library (so removed items stay removed).
+    library_saved = models.BooleanField(default=False)
+    # The drafting page as the author left it, so a reload reopens it: the
+    # draft in each language, the brief, the settings and the step.
+    state = models.JSONField(default=dict, blank=True)
+    fields_to_check = []
+
+    class Meta:
+        verbose_name = _("Draft workspace")
+        verbose_name_plural = _("Draft workspaces")
+
+    def __str__(self):
+        return str(self.id)
+
+
+class DocumentReview(AbstractBaseModel):
+    """One "Review as" pass: the AI read the draft as one reader and left
+    comments, each open until the author closes it."""
+
+    workspace = models.ForeignKey(
+        DraftWorkspace, on_delete=models.CASCADE, related_name="reviews"
+    )
+    created_by = models.ForeignKey(
+        User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
+    )
+    role = models.CharField(max_length=40)
+    locale = models.CharField(max_length=10, blank=True)
+    summary = models.TextField(blank=True)
+    # [{"id", "section", "quote", "text", "severity", "status": "open" | "closed"}]
+    comments = models.JSONField(default=list, blank=True)
+    fields_to_check = []
+
+    class Meta:
+        ordering = ["-created_at"]
+        verbose_name = _("Document review")
+        verbose_name_plural = _("Document reviews")
+
+    def __str__(self):
+        return f"{self.role} review"
+
+
+class DocumentSource(AbstractBaseModel):
+    """One item of a document's library: what the drafting AI may write from.
+    It belongs to the document, so every assistant session sees the same
+    library. Platform records (evidence, documents, risk scenarios, the risk
+    matrix) are pointed at and read fresh; uploads and notes keep their text."""
+
+    class Kind(models.TextChoices):
+        EVIDENCE = "evidence", _("Evidence")
+        DOCUMENT = "document", _("Document")
+        RISK_SCENARIOS = "risk-scenarios", _("Risk scenarios")
+        RISK_MATRIX = "risk-matrix", _("Risk matrix")
+        APPLIED_CONTROL = "applied-control", _("Applied control")
+        POLICY = "policy", _("Policy")
+        FRAMEWORK = "framework", _("Framework")
+        REQUIREMENT = "requirement", _("Requirement")
+        FINDING = "finding", _("Finding")
+        ASSET = "asset", _("Asset")
+        THIRD_PARTY = "third-party", _("Third party")
+        GUIDANCE = "guidance", _("Guidance")
+        UPLOAD = "upload", _("Upload")
+        NOTE = "note", _("Note")
+        RISK_ASSESSMENT = "risk-assessment", _("Risk assessment")
+        SECURITY_EXCEPTION = "security-exception", _("Security exception")
+        AI_ANALYSIS = "ai-analysis", _("AI analysis result")
+
+    class Status(models.TextChoices):
+        INDEXING = "indexing", _("Indexing")
+        READY = "ready", _("Ready")
+        FAILED = "failed", _("Failed")
+
+    # The drafting workspace holds the library before the document exists;
+    # saving the document sets `container` too.
+    workspace = models.ForeignKey(
+        DraftWorkspace,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="sources",
+    )
+    container = models.ForeignKey(
+        DocumentContainer,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="sources",
+    )
+    # The page's key for the item, so a reload matches it to the record it
+    # came from (e.g. "evidence:<id>", "upload:<name>:<size>:<time>").
+    key = models.CharField(max_length=300, blank=True)
+    kind = models.CharField(max_length=20, choices=Kind.choices)
+    # What citations use ("Source: <name>"), so it stays as the author saw it.
+    name = models.CharField(max_length=300)
+    # The platform record, for kinds that point at one (evidence, document,
+    # risk matrix); empty for uploads, notes and guidance.
+    object_id = models.UUIDField(null=True, blank=True)
+    # Indexed text of an upload ("[page N]" markers) or the text of a note.
+    text = models.TextField(blank=True)
+    pages = models.PositiveIntegerField(default=0)
+    status = models.CharField(max_length=10, choices=Status.choices, default=Status.READY)
+    always_on = models.BooleanField(default=False)
+    order = models.PositiveIntegerField(default=0)
+    added_by = models.ForeignKey(
+        User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
+    )
+    fields_to_check = []
+
+    class Meta:
+        ordering = ["order"]
+        verbose_name = _("Document source")
+        verbose_name_plural = _("Document sources")
+        constraints = [
+            models.UniqueConstraint(
+                fields=["workspace", "kind", "object_id"],
+                condition=models.Q(object_id__isnull=False, workspace__isnull=False),
+                name="unique_document_source_record",
+            )
+        ]
+
+    def __str__(self):
+        return self.name
+
+
+class AssistantSession(AbstractBaseModel):
+    """A conversation with the drafting assistant. It starts before the
+    document exists (container empty, private to its author) and is attached
+    to the document when it is saved; from then on whoever can see the
+    document can read it. "New session" archives the current one."""
+
+    class Status(models.TextChoices):
+        ACTIVE = "active", _("Active")
+        ARCHIVED = "archived", _("Archived")
+
+    container = models.ForeignKey(
+        DocumentContainer,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="assistant_sessions",
+    )
+    workspace = models.ForeignKey(
+        DraftWorkspace,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="assistant_sessions",
+    )
+    folder = models.ForeignKey(Folder, on_delete=models.CASCADE, related_name="+")
+    created_by = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="assistant_sessions",
+    )
+    title = models.CharField(max_length=200, blank=True)
+    locale = models.CharField(max_length=10, blank=True)
+    status = models.CharField(max_length=10, choices=Status.choices, default=Status.ACTIVE)
+    # The outline this session proposed and the author edited ("Plan it"):
+    # [{"title", "purpose", "origin", "ref_ids", "sources"}], in order.
+    outline = models.JSONField(default=list, blank=True)
+    # The library items this session may build on (their keys); null for the
+    # whole library, as it is when the session starts.
+    scope = models.JSONField(null=True, blank=True)
+    # What an earlier session established, carried over when this one started.
+    summary = models.TextField(blank=True)
+    fields_to_check = []
+
+    class Meta:
+        ordering = ["-updated_at"]
+        verbose_name = _("Assistant session")
+        verbose_name_plural = _("Assistant sessions")
+        constraints = [
+            models.UniqueConstraint(
+                fields=["container", "created_by"],
+                condition=models.Q(status="active", container__isnull=False),
+                name="one_active_assistant_session_per_author",
+            )
+        ]
+
+    def __str__(self):
+        return self.title or str(self.id)
+
+
+class AssistantMessage(AbstractBaseModel):
+    """One message of a session. `content` is what the model gets back as
+    history; `steps` (a task's checklist) is only shown."""
+
+    class Role(models.TextChoices):
+        USER = "user", _("User")
+        ASSISTANT = "assistant", _("Assistant")
+
+    class Kind(models.TextChoices):
+        CHAT = "chat", _("Chat")
+        TASK = "task", _("Task")
+        EDIT = "edit", _("Edit")
+        ERROR = "error", _("Error")
+
+    session = models.ForeignKey(
+        AssistantSession, on_delete=models.CASCADE, related_name="messages"
+    )
+    role = models.CharField(max_length=10, choices=Role.choices)
+    kind = models.CharField(max_length=10, choices=Kind.choices, default=Kind.CHAT)
+    content = models.TextField(blank=True)
+    # [{"text": str, "state": "running" | "done" | "failed"}]
+    steps = models.JSONField(default=list, blank=True)
+    # The draft an applied edit replaced, which Undo restores. Kept here
+    # because before the first save there is no edit history to point at.
+    previous_draft = models.TextField(blank=True)
+    undone = models.BooleanField(default=False)
+    # The library items a reply or edit is based on (names).
+    sources = models.JSONField(default=list, blank=True)
+    fields_to_check = []
+
+    class Meta:
+        ordering = ["created_at"]
+        verbose_name = _("Assistant message")
+        verbose_name_plural = _("Assistant messages")
+
+    def __str__(self):
+        return f"{self.role}: {self.content[:50]}"
+
+
 def recompute_references(container) -> None:
     """Rebuild `container`'s outgoing references from the current content of its
     per-locale documents. Drops self-links and dangling ids. Idempotent."""
@@ -556,6 +938,13 @@ auditlog.register(
     exclude_fields=common_exclude,
 )
 auditlog.register(ManagedDocument, exclude_fields=common_exclude)
+auditlog.register(RequirementCoverageChecklist, exclude_fields=common_exclude)
+auditlog.register(
+    DocumentDraftContext,
+    m2m_fields={"requirement_assessments", "applied_controls", "compliance_assessments"},
+    exclude_fields=common_exclude,
+)
+auditlog.register(CoverageItem, exclude_fields=common_exclude)
 auditlog.register(
     DocumentRevision,
     # `content` is excluded, so a content-only save writes no log row: DocumentEdit

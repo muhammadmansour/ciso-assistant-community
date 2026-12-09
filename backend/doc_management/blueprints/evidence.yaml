@@ -1,0 +1,75 @@
+# Drafting config: "Draft requirement evidence". Read directly by the drafting
+# page (doc_management/blueprints); there is no table behind it.
+key: evidence
+name: Draft requirement evidence
+description: From a requirement or an applied control. The draft is built for what the requirement asks to see.
+translations:
+  ar:
+    name: صياغة دليل لمتطلب
+    description: انطلاقاً من متطلب أو ضابط مطبق. تُبنى المسودة على ما يطلبه المتطلب.
+document_type: procedure
+starts_from: requirement
+is_workflow: false
+enabled: true
+order: 10
+
+sections:
+  - key: purpose
+    kind: text
+    title: Purpose
+    guidance: Say what this document is for.
+    ar: { title: الغرض, guidance: اذكر الغرض من هذا المستند. }
+  - key: starting_point
+    kind: starting_point
+    required: false
+    title: Starting point
+    guidance: This draft builds on an existing evidence. Carry over what still holds.
+    ar: { title: نقطة البداية, guidance: تبني هذه المسودة على دليل قائم. انقل منه ما زال صالحاً. }
+  - key: scope
+    kind: text
+    skip_with_template: true
+    title: Scope
+    guidance: Say which systems, teams and use cases this applies to, and which it does not.
+    ar: { title: النطاق, guidance: حدد الأنظمة والفرق وحالات الاستخدام التي ينطبق عليها هذا المستند، وما لا ينطبق عليه. }
+  - key: requirements
+    kind: requirements
+    title: Requirements addressed
+    ar: { title: المتطلبات المشمولة }
+  - key: coverage
+    kind: coverage_items
+    title: What this document covers
+    guidance: Describe how the organization does this, who does it and how often.
+    ar: { title: ما يغطيه هذا المستند, guidance: صف كيف تقوم الجهة بذلك، ومن يقوم به، وكم مرة. }
+  - key: roles
+    kind: text
+    skip_with_template: true
+    title: Roles and responsibilities
+    guidance: Name the owner of this document and who carries out each step.
+    ar: { title: الأدوار والمسؤوليات, guidance: حدد مالك هذا المستند ومن ينفذ كل خطوة. }
+  - key: records
+    kind: text
+    skip_with_template: true
+    title: Records and evidence
+    guidance: List the records this produces and where they are kept.
+    ar: { title: السجلات والأدلة, guidance: اذكر السجلات الناتجة وأين تحفظ. }
+  - key: sources
+    kind: sources
+    required: false
+    title: Sources in Muhkam
+    ar: { title: المصادر في محكم }
+  - key: review
+    kind: text
+    title: Review and approval
+    guidance: Say how often this document is reviewed and who approves it.
+    ar: { title: المراجعة والاعتماد, guidance: حدد دورية مراجعة هذا المستند ومن يعتمده. }
+
+panels:
+  - kind: outline
+    title: Outline
+    generator: none
+    ar: { title: المخطط }
+  - kind: coverage_checklist
+    title: What this document should cover
+    generator: ai
+    prompt_key: coverage_prompt
+    ar: { title: ما يجب أن يغطيه هذا المستند }

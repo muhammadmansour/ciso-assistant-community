@@ -1,0 +1,25 @@
+# Drafting config for meeting minutes: the side section's predefined data.
+key: meeting_minutes
+name: Meeting minutes
+description: What a meeting discussed and decided, and who follows up.
+ar: { name: محضر اجتماع, description: ما ناقشه الاجتماع وقرره، ومن يتابع التنفيذ. }
+document_type: meeting_minutes
+order: 60
+sections:
+  - { key: details, title: Meeting details, ar: { title: بيانات الاجتماع } }
+  - { key: attendees, title: Attendees, ar: { title: الحضور } }
+  - { key: agenda, title: Agenda, ar: { title: جدول الأعمال } }
+  - { key: decisions, title: Decisions, ar: { title: القرارات } }
+  - { key: actions, title: Action items, ar: { title: المهام } }
+panels:
+  - { kind: outline, title: Outline, ar: { title: المخطط } }
+  - kind: checklist
+    title: What minutes should include
+    ar: { title: ما يجب أن يتضمنه المحضر }
+    items:
+      - { en: "Date, time, place and chair", ar: "التاريخ والوقت والمكان ورئيس الاجتماع" }
+      - { en: "Attendees, apologies and quorum", ar: "الحضور والمعتذرون والنصاب" }
+      - { en: "Agenda items discussed", ar: "بنود جدول الأعمال التي نوقشت" }
+      - { en: "Decisions taken, with votes if any", ar: "القرارات المتخذة ونتائج التصويت إن وجدت" }
+      - { en: "Action items with owner and due date", ar: "المهام مع المسؤول وموعد الإنجاز" }
+      - { en: "Approval of the minutes", ar: "اعتماد المحضر" }

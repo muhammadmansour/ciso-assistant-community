@@ -153,7 +153,9 @@ export const navData = {
 				{
 					name: 'documents',
 					fa_icon: 'fa-solid fa-file-lines',
-					href: '/documents',
+					// Opens the starting points ("What do you want to draft?"); the list is
+					// one click away in its breadcrumb.
+					href: '/documents/new',
 					permissions: ['view_documentcontainer', 'view_published_documentcontainer'],
 					adminFallback: true
 				},

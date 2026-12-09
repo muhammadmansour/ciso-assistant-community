@@ -17,6 +17,7 @@
 	import type { PageData } from '../[id=uuid]/$types';
 	import MarkdownRenderer from '$lib/components/MarkdownRenderer.svelte';
 	import { countMasked } from '$lib/utils/related-visibility';
+	import DraftEvidenceButton from '$lib/components/DocumentEditor/DraftEvidenceButton.svelte';
 
 	interface Props {
 		data: PageData;
@@ -128,7 +129,9 @@
 	function cleanValue(field: string, val: any): string {
 		if (val === null || val === undefined || val === '' || val === 'None') return '—';
 		if (field === 'status' || field === 'result') {
-			return String(val).replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+			return String(val)
+				.replace(/_/g, ' ')
+				.replace(/\b\w/g, (c) => c.toUpperCase());
 		}
 		if (field === 'observation') {
 			let text = String(val);
@@ -138,7 +141,11 @@
 		if (field === 'answers') {
 			let obj = val;
 			if (typeof obj === 'string') {
-				try { obj = JSON.parse(obj); } catch { return '—'; }
+				try {
+					obj = JSON.parse(obj);
+				} catch {
+					return '—';
+				}
 			}
 			if (typeof obj !== 'object' || obj === null) return '—';
 			const parts: string[] = [];
@@ -149,7 +156,9 @@
 				} else if (typeof aVal === 'string') {
 					parts.push(`${qLabel}: ${choiceUrnToLabel[aVal] || aVal.split(':').pop() || aVal}`);
 				} else if (Array.isArray(aVal)) {
-					const labels = (aVal as string[]).map((v: string) => choiceUrnToLabel[v] || v.split(':').pop() || v);
+					const labels = (aVal as string[]).map(
+						(v: string) => choiceUrnToLabel[v] || v.split(':').pop() || v
+					);
 					parts.push(`${qLabel}: ${labels.join(', ')}`);
 				} else {
 					parts.push(`${qLabel}: ${String(aVal)}`);
@@ -170,17 +179,19 @@
 	}
 
 	let filteredAuditEntries = $derived.by(() => {
-		return (auditEntries || []).map((entry: any) => {
-			if (!entry.changes || typeof entry.changes !== 'object') return null;
-			const filtered: Record<string, any> = {};
-			for (const [field, change] of Object.entries(entry.changes)) {
-				if (ALLOWED_CHANGE_FIELDS.has(field)) {
-					filtered[field] = change;
+		return (auditEntries || [])
+			.map((entry: any) => {
+				if (!entry.changes || typeof entry.changes !== 'object') return null;
+				const filtered: Record<string, any> = {};
+				for (const [field, change] of Object.entries(entry.changes)) {
+					if (ALLOWED_CHANGE_FIELDS.has(field)) {
+						filtered[field] = change;
+					}
 				}
-			}
-			if (Object.keys(filtered).length === 0) return null;
-			return { ...entry, changes: filtered };
-		}).filter(Boolean);
+				if (Object.keys(filtered).length === 0) return null;
+				return { ...entry, changes: filtered };
+			})
+			.filter(Boolean);
 	});
 </script>
 
@@ -311,28 +322,30 @@
 						</div>
 					</div>
 				{/if}
-			{#if typical_evidence}
-				<div class="my-2">
-					<p class="font-medium">
-						<i class="fa-solid fa-pencil"></i>
-						{m.typicalEvidence()}
-					</p>
-					<div class="py-1">
-						{#each typicalEvidenceLines as line}
-							{#if line.trim().includes('[EXCLUDED]')}
-								<div class="opacity-50 flex items-start gap-1">
-									<span class="inline-flex items-center shrink-0 mt-0.5 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-100 text-amber-700 border border-amber-200">
-										<i class="fa-solid fa-ban mr-1 text-[8px]"></i>Excluded from AI Analysis
-									</span>
-									<MarkdownRenderer content={line.replace('[EXCLUDED]', '').trim()} />
-								</div>
-							{:else if line.trim()}
-								<MarkdownRenderer content={line} />
-							{/if}
-						{/each}
+				{#if typical_evidence}
+					<div class="my-2">
+						<p class="font-medium">
+							<i class="fa-solid fa-pencil"></i>
+							{m.typicalEvidence()}
+						</p>
+						<div class="py-1">
+							{#each typicalEvidenceLines as line}
+								{#if line.trim().includes('[EXCLUDED]')}
+									<div class="opacity-50 flex items-start gap-1">
+										<span
+											class="inline-flex items-center shrink-0 mt-0.5 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-100 text-amber-700 border border-amber-200"
+										>
+											<i class="fa-solid fa-ban mr-1 text-[8px]"></i>Excluded from AI Analysis
+										</span>
+										<MarkdownRenderer content={line.replace('[EXCLUDED]', '').trim()} />
+									</div>
+								{:else if line.trim()}
+									<MarkdownRenderer content={line} />
+								{/if}
+							{/each}
+						</div>
 					</div>
-				</div>
-			{/if}
+				{/if}
 				{#if mappingInference.result}
 					<div class="my-2">
 						<p class="font-medium">
@@ -392,11 +405,17 @@
 		>
 			{#snippet list()}
 				{#if !page.data.user.is_third_party}
-					<Tabs.Control value="applied_controls" stateActive="border-b-[#1D53DA] opacity-100">{m.appliedControls()}</Tabs.Control>
+					<Tabs.Control value="applied_controls" stateActive="border-b-[#1D53DA] opacity-100"
+						>{m.appliedControls()}</Tabs.Control
+					>
 				{/if}
-				<Tabs.Control value="evidence" stateActive="border-b-[#1D53DA] opacity-100">{m.evidences()}</Tabs.Control>
+				<Tabs.Control value="evidence" stateActive="border-b-[#1D53DA] opacity-100"
+					>{m.evidences()}</Tabs.Control
+				>
 				{#if showFindings}
-					<Tabs.Control value="findings" stateActive="border-b-[#1D53DA] opacity-100">{m.findings()}</Tabs.Control>
+					<Tabs.Control value="findings" stateActive="border-b-[#1D53DA] opacity-100"
+						>{m.findings()}</Tabs.Control
+					>
 				{/if}
 			{/snippet}
 			{#snippet content()}
@@ -405,6 +424,16 @@
 						<div class="flex items-center mb-2 px-2 text-xs space-x-2">
 							<i class="fa-solid fa-info-circle"></i>
 							<p>{m.requirementAppliedControlHelpText()}</p>
+							<span class="ms-auto">
+								<DraftEvidenceButton
+									label={m.draftEvidenceDocument()}
+									requirementAssessments={[data.requirementAssessment.id]}
+									from={{ kind: 'requirement_assessment', id: data.requirementAssessment.id }}
+									appliedControls={(data.requirementAssessment.applied_controls ?? []).map(
+										(c: string | { id: string }) => (typeof c === 'string' ? c : c.id)
+									)}
+								/>
+							</span>
 						</div>
 						<div class="h-full flex flex-col space-y-2 rounded-container p-4">
 							<ModelTable
@@ -451,11 +480,17 @@
 	{#if data.requirementAssessment.requirement.questions != null && Object.keys(data.requirementAssessment.requirement.questions).length !== 0}
 		<h1 class="font-semibold text-sm">{m.questions()}</h1>
 		{#each Object.entries(data.requirementAssessment.requirement.questions) as [urn, question]}
-			<li class="flex justify-between items-center border rounded-xl p-2 disabled {question.excluded ? 'opacity-50' : ''}">
+			<li
+				class="flex justify-between items-center border rounded-xl p-2 disabled {question.excluded
+					? 'opacity-50'
+					: ''}"
+			>
 				<p>
 					{question.text} ({safeTranslate(question.type)})
 					{#if question.excluded}
-						<span class="ml-2 inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-100 text-amber-700 border border-amber-200">
+						<span
+							class="ml-2 inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-100 text-amber-700 border border-amber-200"
+						>
 							<i class="fa-solid fa-ban mr-1 text-[8px]"></i>Excluded from AI Analysis
 						</span>
 					{/if}
@@ -482,12 +517,18 @@
 				<i class="fa-solid fa-clock-rotate-left text-gray-500"></i>
 				Change History
 				{#if filteredAuditEntries.length > 0}
-					<span class="inline-flex items-center px-1.5 py-0.5 rounded-full text-xs font-medium bg-gray-200 text-gray-600">
+					<span
+						class="inline-flex items-center px-1.5 py-0.5 rounded-full text-xs font-medium bg-gray-200 text-gray-600"
+					>
 						{filteredAuditEntries.length}
 					</span>
 				{/if}
 			</span>
-			<i class="fa-solid {showChangeHistory ? 'fa-chevron-up' : 'fa-chevron-down'} text-gray-400 text-xs"></i>
+			<i
+				class="fa-solid {showChangeHistory
+					? 'fa-chevron-up'
+					: 'fa-chevron-down'} text-gray-400 text-xs"
+			></i>
 		</button>
 		{#if showChangeHistory}
 			<div class="px-4 pb-4">
@@ -501,10 +542,14 @@
 						{#each filteredAuditEntries as entry, entryIdx}
 							<div class="border border-gray-100 rounded-lg overflow-hidden">
 								<!-- Entry header -->
-								<div class="flex items-center justify-between px-4 py-2.5 bg-gray-50 border-b border-gray-100">
+								<div
+									class="flex items-center justify-between px-4 py-2.5 bg-gray-50 border-b border-gray-100"
+								>
 									<div class="flex items-center gap-2 text-xs text-gray-500">
 										{#if entry.actor}
-											{#if entry.actor.toLowerCase().includes('ai') || entry.actor.toLowerCase().includes('service')}
+											{#if entry.actor.toLowerCase().includes('ai') || entry.actor
+													.toLowerCase()
+													.includes('service')}
 												<i class="fa-solid fa-robot text-[#005FA3]"></i>
 											{:else}
 												<i class="fa-solid fa-user text-gray-400"></i>
@@ -517,11 +562,16 @@
 										<span class="text-gray-300">·</span>
 										<span>{new Date(entry.timestamp).toLocaleString()}</span>
 									</div>
-									<span class="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold uppercase tracking-wide
-										{entry.action === 'create' ? 'bg-emerald-100 text-emerald-700' :
-										 entry.action === 'update' ? 'bg-blue-100 text-blue-700' :
-										 entry.action === 'delete' ? 'bg-red-100 text-red-700' :
-										 'bg-gray-100 text-gray-600'}">
+									<span
+										class="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold uppercase tracking-wide
+										{entry.action === 'create'
+											? 'bg-emerald-100 text-emerald-700'
+											: entry.action === 'update'
+												? 'bg-blue-100 text-blue-700'
+												: entry.action === 'delete'
+													? 'bg-red-100 text-red-700'
+													: 'bg-gray-100 text-gray-600'}"
+									>
 										{entry.action}
 									</span>
 								</div>
@@ -529,7 +579,9 @@
 								<div class="divide-y divide-gray-50">
 									{#each Object.entries(entry.changes) as [field, change]}
 										<div class="px-4 py-2.5 flex items-start gap-3">
-											<span class="text-xs font-semibold text-gray-500 min-w-[80px] shrink-0 pt-0.5">
+											<span
+												class="text-xs font-semibold text-gray-500 min-w-[80px] shrink-0 pt-0.5"
+											>
 												{cleanFieldLabel(field)}
 											</span>
 											<div class="flex-1 text-xs">
@@ -539,7 +591,9 @@
 													<div class="flex flex-col gap-1.5">
 														<!-- Old value -->
 														<div class="flex items-start gap-2">
-															<span class="inline-flex items-center px-2 py-0.5 rounded bg-red-50 text-red-600 line-through whitespace-pre-wrap break-words max-w-full">
+															<span
+																class="inline-flex items-center px-2 py-0.5 rounded bg-red-50 text-red-600 line-through whitespace-pre-wrap break-words max-w-full"
+															>
 																{#if isLongText(oldText) && !expandedValues[`${entryIdx}-${field}-old`]}
 																	{truncateText(oldText)}
 																{:else}
@@ -553,14 +607,20 @@
 																class="text-[#005FA3] hover:underline text-[10px] font-medium self-start"
 																onclick={() => toggleExpand(`${entryIdx}-${field}-old`)}
 															>
-																{expandedValues[`${entryIdx}-${field}-old`] ? 'Show less' : 'Read more'}
+																{expandedValues[`${entryIdx}-${field}-old`]
+																	? 'Show less'
+																	: 'Read more'}
 															</button>
 														{/if}
 														<!-- Arrow -->
-														<i class="fa-solid fa-arrow-down text-gray-300 text-[8px] self-start ml-2"></i>
+														<i
+															class="fa-solid fa-arrow-down text-gray-300 text-[8px] self-start ml-2"
+														></i>
 														<!-- New value -->
 														<div class="flex items-start gap-2">
-															<span class="inline-flex items-center px-2 py-0.5 rounded bg-green-50 text-green-700 font-medium whitespace-pre-wrap break-words max-w-full">
+															<span
+																class="inline-flex items-center px-2 py-0.5 rounded bg-green-50 text-green-700 font-medium whitespace-pre-wrap break-words max-w-full"
+															>
 																{#if isLongText(newText) && !expandedValues[`${entryIdx}-${field}-new`]}
 																	{truncateText(newText)}
 																{:else}
@@ -574,7 +634,9 @@
 																class="text-[#005FA3] hover:underline text-[10px] font-medium self-start"
 																onclick={() => toggleExpand(`${entryIdx}-${field}-new`)}
 															>
-																{expandedValues[`${entryIdx}-${field}-new`] ? 'Show less' : 'Read more'}
+																{expandedValues[`${entryIdx}-${field}-new`]
+																	? 'Show less'
+																	: 'Read more'}
 															</button>
 														{/if}
 													</div>

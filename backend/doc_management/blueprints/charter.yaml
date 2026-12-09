@@ -1,0 +1,26 @@
+# Drafting config for a charter: the side section's predefined data.
+key: charter
+name: Charter
+description: The mandate, membership and authority of a committee or function.
+ar: { name: ميثاق, description: صلاحيات لجنة أو وظيفة وعضويتها ومهامها. }
+document_type: charter
+order: 40
+sections:
+  - { key: mandate, title: Mandate, ar: { title: الصلاحيات } }
+  - { key: membership, title: Membership, ar: { title: العضوية } }
+  - { key: responsibilities, title: Responsibilities, ar: { title: المسؤوليات } }
+  - { key: meetings, title: Meetings and quorum, ar: { title: الاجتماعات والنصاب } }
+  - { key: reporting, title: Reporting, ar: { title: رفع التقارير } }
+  - { key: review, title: Review and approval, ar: { title: المراجعة والاعتماد } }
+panels:
+  - { kind: outline, title: Outline, ar: { title: المخطط } }
+  - kind: checklist
+    title: What a charter should include
+    ar: { title: ما يجب أن يتضمنه الميثاق }
+    items:
+      - { en: "Mandate and the authority it comes from", ar: "الصلاحيات والجهة المانحة لها" }
+      - { en: "Chair, members and how they are appointed", ar: "الرئيس والأعضاء وطريقة تعيينهم" }
+      - { en: "Responsibilities and decisions it can take", ar: "المسؤوليات والقرارات التي يملك اتخاذها" }
+      - { en: "Meeting frequency, quorum and voting", ar: "دورية الاجتماعات والنصاب والتصويت" }
+      - { en: "Who it reports to, and how often", ar: "الجهة التي يرفع إليها التقارير ودوريتها" }
+      - { en: "Charter review frequency and approver", ar: "دورية مراجعة الميثاق والجهة المعتمدة" }

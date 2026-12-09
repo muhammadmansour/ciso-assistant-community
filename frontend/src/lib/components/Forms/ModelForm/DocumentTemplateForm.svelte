@@ -74,6 +74,17 @@
 	cacheLock={cacheLocks['locale']}
 	bind:cachedValue={formDataCache['locale']}
 />
+<AutocompleteSelect
+	{form}
+	multiple
+	optionsEndpoint="requirements?assessable=true"
+	optionsLabelField="auto"
+	field="requirements"
+	cacheLock={cacheLocks['requirements']}
+	bind:cachedValue={formDataCache['requirements']}
+	label={m.requirements()}
+	helpText={m.documentTemplateRequirementsHelp()}
+/>
 <TextField
 	{form}
 	field="provider"

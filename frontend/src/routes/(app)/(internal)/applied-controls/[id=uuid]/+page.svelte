@@ -3,6 +3,7 @@
 	import { getLocale } from '$paraglide/runtime';
 	import { formatDateOrDateTime } from '$lib/utils/datetime';
 	import DetailView from '$lib/components/DetailView/DetailView.svelte';
+	import DraftEvidenceButton from '$lib/components/DocumentEditor/DraftEvidenceButton.svelte';
 	import AiAuditAnalysisModal from '$lib/components/Modals/AiAuditAnalysisModal.svelte';
 	import AiAnalysisReanalysisModal from '$lib/components/AiAnalysis/AiAnalysisReanalysisModal.svelte';
 	import {
@@ -193,6 +194,18 @@
 				<span>{m.startAiAnalysis()}</span>
 			{/if}
 		</button>
+	{/snippet}
+	{#snippet relatedTableActions(urlModel: string)}
+		{#if urlModel === 'evidences'}
+			<DraftEvidenceButton
+				label={m.draftEvidence()}
+				appliedControls={[data.data.id]}
+				from={{ kind: 'applied_control', id: data.data.id }}
+				requirementAssessments={(data.data.requirement_assessments ?? []).map(
+					(ra: string | { id: string }) => (typeof ra === 'string' ? ra : ra.id)
+				)}
+			/>
+		{/if}
 	{/snippet}
 </DetailView>
 

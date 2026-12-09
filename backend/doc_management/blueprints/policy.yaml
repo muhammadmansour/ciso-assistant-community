@@ -1,0 +1,27 @@
+# Drafting config for a policy: the side section's predefined data.
+key: policy
+name: Policy
+description: What the organization commits to, and who is accountable.
+ar: { name: سياسة, description: ما تلتزم به الجهة، ومن المسؤول عنه. }
+document_type: policy
+order: 20
+sections:
+  - { key: purpose, title: Purpose, guidance: Say why this policy exists., ar: { title: الغرض, guidance: اذكر سبب وجود هذه السياسة. } }
+  - { key: scope, title: Scope, guidance: Say who and what this policy applies to., ar: { title: النطاق, guidance: حدد من وما تنطبق عليه هذه السياسة. } }
+  - { key: statements, title: Policy statements, guidance: State each commitment as a rule the organization follows., ar: { title: بنود السياسة, guidance: صغ كل التزام كقاعدة تتبعها الجهة. } }
+  - { key: roles, title: Roles and responsibilities, ar: { title: الأدوار والمسؤوليات } }
+  - { key: compliance, title: Compliance and exceptions, ar: { title: الالتزام والاستثناءات } }
+  - { key: review, title: Review and approval, ar: { title: المراجعة والاعتماد } }
+panels:
+  - { kind: outline, title: Outline, ar: { title: المخطط } }
+  - kind: checklist
+    title: What a policy should include
+    ar: { title: ما يجب أن تتضمنه السياسة }
+    items:
+      - { en: "Purpose: why the policy exists", ar: "الغرض: سبب وجود السياسة" }
+      - { en: "Scope: people, systems and data covered", ar: "النطاق: الأشخاص والأنظمة والبيانات المشمولة" }
+      - { en: "Policy statements written as rules", ar: "بنود السياسة مصاغة كقواعد" }
+      - { en: "Owner and who approves the policy", ar: "مالك السياسة ومن يعتمدها" }
+      - { en: "How exceptions are requested and approved", ar: "كيفية طلب الاستثناءات واعتمادها" }
+      - { en: "What happens when the policy is not followed", ar: "ما يترتب على عدم الالتزام بالسياسة" }
+      - { en: "Review frequency and effective date", ar: "دورية المراجعة وتاريخ السريان" }

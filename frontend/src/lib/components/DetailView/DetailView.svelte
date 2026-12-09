@@ -52,6 +52,8 @@
 		dateFieldsToFormat?: string[];
 		widgets?: import('svelte').Snippet;
 		actions?: import('svelte').Snippet;
+		/** Extra buttons beside a related table's add button; receives the table's urlModel. */
+		relatedTableActions?: import('svelte').Snippet<[string]>;
 		disableCreate?: boolean;
 		disableEdit?: boolean;
 		disableDelete?: boolean;
@@ -80,6 +82,7 @@
 		],
 		widgets,
 		actions,
+		relatedTableActions,
 		disableCreate = false,
 		disableEdit = false,
 		disableDelete = false
@@ -858,6 +861,7 @@
 											'add-' + model.info.localName
 										)}</button
 									>
+									{@render relatedTableActions?.(urlmodel)}
 									{/snippet}
 								</ModelTable>
 							{/if}

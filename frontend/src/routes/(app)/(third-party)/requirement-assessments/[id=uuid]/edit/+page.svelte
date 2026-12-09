@@ -16,6 +16,7 @@
 	import Select from '$lib/components/Forms/Select.svelte';
 	import MarkdownField from '$lib/components/Forms/MarkdownField.svelte';
 	import CreateModal from '$lib/components/Modals/CreateModal.svelte';
+	import DraftEvidenceButton from '$lib/components/DocumentEditor/DraftEvidenceButton.svelte';
 	import ModelTable from '$lib/components/ModelTable/ModelTable.svelte';
 	import { getSecureRedirect, isQuestionVisible } from '$lib/utils/helpers';
 	import { ProgressRing, Tabs } from '@skeletonlabs/skeleton-svelte';
@@ -1421,6 +1422,16 @@
 											type="button"
 											><i class="fa-solid fa-plus mr-2"></i>{m.addAppliedControl()}</button
 										>
+										<!-- A document cannot point at a requirement directly, so it is linked
+											to the requirement's applied controls, including unsaved picks. -->
+										<DraftEvidenceButton
+											label={m.draftEvidenceDocument()}
+											requirementAssessments={[page.data.requirementAssessment.id]}
+											from={{ kind: 'requirement_assessment', id: page.data.requirementAssessment.id }}
+											appliedControls={($formStore.applied_controls ?? []).filter(
+												(id: unknown): id is string => typeof id === 'string'
+											)}
+										/>
 									</span>
 									{#key refreshKey}
 										<AutocompleteSelect

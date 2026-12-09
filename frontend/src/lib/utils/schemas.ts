@@ -1453,7 +1453,9 @@ export const DocumentTemplateSchema = z.object({
 	content: z
 		.string()
 		.nullish()
-		.transform((v) => v ?? '')
+		.transform((v) => v ?? ''),
+	// Requirements whose evidence follows this template.
+	requirements: z.string().uuid().optional().array().optional()
 });
 
 export const AccreditationSchema = z.object({

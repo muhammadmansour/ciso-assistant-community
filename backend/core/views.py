@@ -8127,8 +8127,8 @@ class RequirementViewSet(BaseModelViewSet):
     """
 
     model = RequirementNode
-    filterset_fields = ["framework", "urn"]
-    search_fields = ["name"]
+    filterset_fields = ["framework", "urn", "assessable"]
+    search_fields = ["name", "ref_id"]
 
     def list(self, request, *args, **kwargs):
         return super().list(request, *args, **kwargs)
