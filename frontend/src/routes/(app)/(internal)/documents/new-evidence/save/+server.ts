@@ -24,7 +24,31 @@ interface SaveBody {
 interface ManagedDoc {
 	id: string;
 	locale: string;
-	current_revision: string | null;
+	/** An id, or the revision itself where a list nests it ({id, str}). */
+	current_revision: string | { id: string } | null;
+}
+
+/** The document's draft version to write to: the one already open, or a new
+ * one cloned from the current version. */
+async function draftRevision(fetch: typeof globalThis.fetch, documentId: string): Promise<string> {
+	for (const status of ['draft', 'change_requested']) {
+		const res = await fetch(
+			`${BASE_API_URL}/document-revisions/?document=${documentId}&status=${status}&limit=1`
+		);
+		const data = res.ok ? await res.json().catch(() => null) : null;
+		const rows = Array.isArray(data) ? data : (data?.results ?? []);
+		if (rows[0]?.id) return rows[0].id;
+	}
+	const res = await fetch(`${BASE_API_URL}/managed-documents/${documentId}/create-new-draft/`, {
+		method: 'POST'
+	});
+	const made = res.ok ? await res.json().catch(() => null) : null;
+	return made?.id ?? '';
+}
+
+function revisionId(doc: ManagedDoc): string {
+	const rev = doc.current_revision;
+	return typeof rev === 'string' ? rev : (rev?.id ?? '');
 }
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -120,17 +144,36 @@ export const POST: RequestHandler = async ({ request, fetch, locals }) => {
 			if (!docRes.ok) return rollback(docRes, `Could not create the ${locale} document.`);
 			doc = await docRes.json();
 		}
-		if (!doc.current_revision) continue;
-		const revRes = await fetch(`${BASE_API_URL}/document-revisions/${doc.current_revision}/`, {
-			method: 'PATCH',
-			headers: { 'Content-Type': 'application/json' },
-			body: JSON.stringify({
-				content: body.drafts![locale],
-				change_summary: (body.summary ?? '').slice(0, 500)
-			})
-		});
+		let revision = revisionId(doc);
+		if (!revision) continue;
+		const patch = (id: string) =>
+			fetch(`${BASE_API_URL}/document-revisions/${id}/`, {
+				method: 'PATCH',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({
+					content: body.drafts![locale],
+					change_summary: (body.summary ?? '').slice(0, 500)
+				})
+			});
+		let revRes = await patch(revision);
+		if (revRes.status === 400) {
+			// The current version was sent for review or published, so it is
+			// locked: the draft becomes the document's next version (the open
+			// draft version if there is one, else a new one).
+			const err = await revRes
+				.clone()
+				.json()
+				.catch(() => null);
+			if (String(err?.__all__ ?? '').includes('locked')) {
+				const next = await draftRevision(fetch, doc.id);
+				if (next) {
+					revision = next;
+					revRes = await patch(revision);
+				}
+			}
+		}
 		if (!revRes.ok) return rollback(revRes, `Could not save the ${locale} draft.`);
-		revisions[locale] = doc.current_revision;
+		revisions[locale] = revision;
 	}
 
 	// The document is complete by now; a failure here is reported, not rolled back.
