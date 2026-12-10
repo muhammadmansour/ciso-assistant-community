@@ -607,8 +607,6 @@ class DocumentContainerViewSet(PublishedReadMixin, BaseModelViewSet):
         allowed to add documents in `folder`."""
         import html as html_lib
 
-        import markdown as md_lib
-
         from core.branding import cairo_font_face_css
 
         if not WEASYPRINT_AVAILABLE:
@@ -629,18 +627,23 @@ class DocumentContainerViewSet(PublishedReadMixin, BaseModelViewSet):
                 {"folder": "You do not have permission to add documents here."},
                 status=status.HTTP_403_FORBIDDEN,
             )
-        markdown_text = str(request.data.get("markdown") or "")
-        if not markdown_text.strip():
+        # The page sends the draft as HTML, already rendered and sanitized from
+        # its Markdown (the frontend's own Markdown renderer): no Markdown
+        # library is needed here. Resources it points at go through the safe
+        # fetcher (public https only), and no script ever runs in WeasyPrint.
+        content_html = str(request.data.get("html") or "")
+        if not content_html.strip():
             return Response({"error": "There is no draft to export."}, status=status.HTTP_400_BAD_REQUEST)
-        if len(markdown_text) > 400_000:
+        if len(content_html) > 800_000:
             return Response({"error": "The draft is too long to export."}, status=status.HTTP_400_BAD_REQUEST)
         locale = "ar" if str(request.data.get("locale") or "").lower().startswith("ar") else "en"
         title = str(request.data.get("title") or "").strip()[:300] or "Document"
-        # Raw HTML in the Markdown is escaped, so the draft cannot inject markup
-        # ("<" only: ">" starts a quote in Markdown).
-        source = markdown_text.replace("&", "&amp;").replace("<", "&lt;")
-        content_html = md_lib.markdown(
-            source, extensions=["tables", "fenced_code", "sane_lists", "nl2br"]
+        # Never trust markup the renderer would act on, even from the page.
+        content_html = re.sub(
+            r"<(script|style|iframe|object|embed|link|meta)\b.*?(</\1>|/?>)",
+            "",
+            content_html,
+            flags=re.DOTALL | re.IGNORECASE,
         )
         # The draft's own leading "# Title" becomes the PDF's title.
         first = re.match(r"^\s*<h1>(.*?)</h1>", content_html, flags=re.DOTALL)
