@@ -643,6 +643,8 @@ class DocumentContainerViewSet(PublishedReadMixin, BaseModelViewSet):
                 body = {"reply": answer["reply"], "sources": answer.get("sources", [])}
                 if answer["draft"]:
                     body["draft"] = answer["draft"]
+                if answer.get("outline"):
+                    body["outline"] = answer["outline"]
                 return Response(body)
             if mode == "translate":
                 content = assist_lib.translate(

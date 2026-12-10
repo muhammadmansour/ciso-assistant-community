@@ -1825,8 +1825,35 @@
 					`${kindLabel(i.kind)}: ${displayName(i)}${i.text ? ` — ${i.text.slice(0, 4000)}` : ''}`
 			),
 			earlier_session: sessionSummary,
+			// Before a draft, the outline is what the assistant works on.
+			outline: proposed?.map((s) => ({ title: s.title, purpose: s.purpose })) ?? [],
 			draft: settledDraft
 		};
+	}
+
+	/** The assistant's changed outline: sections it kept (same title) keep
+	 * their sources and requirements; new ones are the author's. */
+	function applyOutlineFromChat(sections: { title: string; purpose: string }[]) {
+		const before = proposed ?? [];
+		const used = new Set<number>();
+		const key = (s: string) => s.trim().toLowerCase();
+		proposed = sections.map((s) => {
+			const match = before.find((b) => !used.has(b.id) && key(b.title) === key(s.title));
+			if (match) {
+				used.add(match.id);
+				return { ...match, purpose: s.purpose || match.purpose };
+			}
+			return {
+				id: ++sectionSeq,
+				title: s.title,
+				purpose: s.purpose,
+				origin: 'author' as const,
+				ref_ids: [],
+				sources: []
+			};
+		});
+		showBrief = false;
+		noteChange(m.evdHistOutlineChanged());
 	}
 
 	// --- Review as a reader ---------------------------------------------------------
@@ -2822,7 +2849,7 @@
 			<div class="relative flex-1 overflow-y-auto bg-gray-100 p-6">
 				{#if toast}
 					<div
-						class="sticky top-0 z-10 mx-auto mb-3 max-w-3xl rounded-lg px-4 py-2 text-sm shadow {toast.kind ===
+						class="sticky top-0 z-10 mx-auto mb-3 max-w-5xl rounded-lg px-4 py-2 text-sm shadow {toast.kind ===
 						'error'
 							? 'bg-red-50 text-red-800'
 							: 'bg-[#EAF1FF] text-[#0A1628]'}"
@@ -2832,7 +2859,7 @@
 					</div>
 				{/if}
 
-				<div class="mx-auto max-w-3xl rounded-lg bg-white p-6 shadow-sm">
+				<div class="mx-auto max-w-5xl rounded-lg bg-white p-6 shadow-sm">
 					{#if showBrief}
 						<!-- Prompt card -->
 						<section
@@ -3769,6 +3796,7 @@
 							bind:prefill={askPrefill}
 							bind:messages={session}
 							onEditDraft={planned && !showBrief ? editDraftFromChat : undefined}
+							onEditOutline={!planned ? applyOutlineFromChat : undefined}
 							title={sessionTitle}
 							libraryCount={scopedCount}
 							scoped={!!sessionScope}
