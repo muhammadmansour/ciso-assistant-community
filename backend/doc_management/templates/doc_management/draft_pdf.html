@@ -10,7 +10,7 @@
     @top-left { content: none; }
     @top-right { content: none; }
     @bottom-left {
-        content: "{{ brand }}";
+        content: "{{ generated_by }}";
         font-family: 'Cairo', sans-serif;
         font-size: 8.5pt;
         color: #9ca3af;
@@ -49,15 +49,22 @@ body {
 .cover {
     margin: 0 -18mm 10mm;
     padding: 16mm 18mm 9mm;
-    background: #1e1b4b;
+    background: #192A44;
     color: #fff;
-    border-bottom: 3pt solid #6d5dfc;
+    border-bottom: 3pt solid #316FD3;
+}
+/* The Muhkam logo (white, for the Ink band); its image is set in the
+   stylesheet the view adds, so it loads like the font. */
+.brand-logo {
+    width: 32mm;
+    height: 12.8mm;
+    margin: 0 0 7mm;
 }
 .eyebrow {
     font-size: 8.5pt;
     font-weight: 700;
     letter-spacing: 0.08em;
-    color: #c7c2ff;
+    color: #A9C4F0;
     text-transform: uppercase;
     margin: 0 0 3mm;
 }
@@ -72,11 +79,11 @@ body {
 .meta {
     margin-top: 5mm;
     font-size: 8.5pt;
-    color: #d6d3ff;
+    color: #C9D8F2;
 }
 .meta span + span::before {
     content: "  •  ";
-    color: #8b83f5;
+    color: #6F9BE3;
 }
 
 /* ---- Text ------------------------------------------------------------ */
@@ -87,7 +94,7 @@ h1, h2, h3, h4 { page-break-after: avoid; break-after: avoid; line-height: 1.4; 
 h1 {
     font-size: 16pt;
     font-weight: 700;
-    color: #1e1b4b;
+    color: #192A44;
     margin: 7mm 0 3mm;
 }
 h2 {
@@ -95,34 +102,34 @@ h2 {
     counter-reset: subsection;
     font-size: 13.5pt;
     font-weight: 700;
-    color: #1e1b4b;
+    color: #192A44;
     margin: 8mm 0 3mm;
     padding: 2mm 3.5mm;
-    background: #f3f2ff;
-    border-inline-start: 3.5pt solid #6d5dfc;
+    background: #EEF4FC;
+    border-inline-start: 3.5pt solid #316FD3;
     border-radius: 2pt;
 }
 h2::before {
     content: counter(section) ". ";
-    color: #6d5dfc;
+    color: #316FD3;
 }
 h3 {
     counter-increment: subsection;
     font-size: 11.5pt;
     font-weight: 700;
-    color: #312e81;
+    color: #24539E;
     margin: 5mm 0 2mm;
 }
 h3::before {
     content: counter(section) "." counter(subsection) " ";
-    color: #8b83f5;
+    color: #6F9BE3;
 }
 h4 { font-size: 10.5pt; font-weight: 700; color: #374151; margin: 4mm 0 1.5mm; }
 strong, b { font-weight: 700; color: #111827; }
-a { color: #4338ca; text-decoration: none; border-bottom: 0.5pt solid #a5b4fc; }
+a { color: #316FD3; text-decoration: none; border-bottom: 0.5pt solid #A9C4F0; }
 ul, ol { padding-inline-start: 6mm; margin: 0 0 3mm; }
 li { margin: 0 0 1mm; }
-li::marker { color: #6d5dfc; }
+li::marker { color: #316FD3; }
 li > p { margin: 0; }
 hr { border: none; border-top: 0.75pt solid #e5e7eb; margin: 5mm 0; }
 img { max-width: 100%; border-radius: 3pt; }
@@ -175,7 +182,7 @@ table {
     width: 100%;
     margin: 2mm 0 4mm;
     font-size: 9.5pt;
-    border: 0.75pt solid #d9d6fe;
+    border: 0.75pt solid #D3E0F5;
     border-radius: 3pt;
 }
 th, td {
@@ -186,18 +193,19 @@ th, td {
     overflow-wrap: break-word;
 }
 th {
-    background: #1e1b4b;
+    background: #192A44;
     color: #fff;
     font-weight: 700;
     border-bottom: none;
 }
-tr:nth-child(even) td { background: #f8f7ff; }
+tr:nth-child(even) td { background: #F5F8FD; }
 tr:last-child td { border-bottom: none; }
 tr, img, blockquote, pre, p.todo { page-break-inside: avoid; break-inside: avoid; }
 </style>
 </head>
 <body>
 <div class="cover">
+    <div class="brand-logo"></div>
     <p class="eyebrow">{{ eyebrow }}</p>
     <h1 class="doc-title">{{ title }}</h1>
     <div class="meta"><span>{{ date }}</span><span>{{ language_name }}</span>{% if sections %}<span>{{ sections }}</span>{% endif %}</div>
