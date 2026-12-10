@@ -24,6 +24,7 @@ export interface ReviewSection {
 export interface ReviewLabels {
 	source: string;
 	accept: string;
+	reject: string;
 	nothingTitle: string;
 	nothingBody: string;
 	addSource: string;
@@ -34,6 +35,7 @@ interface ReviewStorage {
 	sections: (ReviewSection | null)[];
 	labels: ReviewLabels;
 	onAccept?: (index: number) => void;
+	onReject?: (index: number) => void;
 	onAddSource?: (index: number) => void;
 	/** The section's ⋯ menu, opened at the button. */
 	onMenu?: (index: number, button: HTMLElement) => void;
@@ -176,11 +178,13 @@ function build(doc: PMNode, store: ReviewStorage): DecorationSet {
 					line.contentEditable = 'false';
 					const icon = el('i', 'fa-regular fa-bookmark');
 					const label = el('span', '', `${store.labels.source}: ${entry.source}`);
-					line.append(
-						icon,
-						label,
-						button('bn-review-accept', store.labels.accept, () => store.onAccept?.(index))
+					// The same framed Accept / Reject as a suggestion's card.
+					const actions = el('span', 'bn-review-actions');
+					actions.append(
+						button('bn-review-accept', store.labels.accept, () => store.onAccept?.(index)),
+						button('bn-review-reject', store.labels.reject, () => store.onReject?.(index))
 					);
+					line.append(icon, label, actions);
 					return line;
 				},
 				{
@@ -203,6 +207,7 @@ export const DraftReview = Extension.create<Record<string, never>, ReviewStorage
 			labels: {
 				source: 'Source',
 				accept: 'Accept',
+				reject: 'Reject',
 				nothingTitle: '',
 				nothingBody: '',
 				addSource: '',

@@ -607,7 +607,9 @@ class DocumentContainerViewSet(PublishedReadMixin, BaseModelViewSet):
         allowed to add documents in `folder`."""
         import html as html_lib
 
-        from core.branding import cairo_font_face_css
+        from core.branding import cairo_font_path
+        from weasyprint import CSS
+        from weasyprint.text.fonts import FontConfiguration
 
         if not WEASYPRINT_AVAILABLE:
             return Response(
@@ -652,19 +654,54 @@ class DocumentContainerViewSet(PublishedReadMixin, BaseModelViewSet):
             heading = html_lib.unescape(re.sub(r"<[^>]+>", "", first.group(1))).strip()
             if heading:
                 title = heading[:300]
+        # "✎" lines (what still has to be supplied) are shown as notes.
+        content_html = re.sub(
+            r"<p>(\s*✎)",
+            r'<p class="todo">\1',
+            content_html,
+        )
+        sections = len(re.findall(r"<h2[ >]", content_html))
+        arabic = locale == "ar"
         tz = get_report_timezone()
         html_string = render_to_string(
             "doc_management/draft_pdf.html",
             {
                 "title": title,
                 "lang": locale,
-                "dir": "rtl" if locale == "ar" else "ltr",
+                "dir": "rtl" if arabic else "ltr",
                 "date": timezone.now().astimezone(tz).strftime("%Y-%m-%d"),
                 "content_html": content_html,
-                "font_css": cairo_font_face_css(),
+                "eyebrow": "وثيقة دليل" if arabic else "Evidence document",
+                "language_name": "العربية" if arabic else "English",
+                "sections": (
+                    (f"{sections} أقسام" if arabic else f"{sections} sections")
+                    if sections
+                    else ""
+                ),
+                "brand": "مُحكم" if arabic else "Muhkam",
+                "page_word": "صفحة" if arabic else "Page",
+                "of_word": "من" if arabic else "of",
             },
         )
-        pdf = HTML(string=html_string, url_fetcher=_safe_url_fetcher).write_pdf()
+        # Cairo is registered through WeasyPrint's own font setup (the same in
+        # every WeasyPrint version), as a regular and a bold face of one file.
+        font_config = FontConfiguration()
+        stylesheets = []
+        font_file = cairo_font_path()
+        if font_file.is_file():
+            font_url = font_file.resolve().as_uri()
+            stylesheets.append(
+                CSS(
+                    string=(
+                        f"@font-face {{ font-family: 'Cairo'; src: url('{font_url}'); font-weight: 400; }}"
+                        f"@font-face {{ font-family: 'Cairo'; src: url('{font_url}'); font-weight: 700; }}"
+                    ),
+                    font_config=font_config,
+                )
+            )
+        pdf = HTML(string=html_string, url_fetcher=_safe_url_fetcher).write_pdf(
+            stylesheets=stylesheets, font_config=font_config
+        )
         response = HttpResponse(pdf, content_type="application/pdf")
         filename = slugify(title, allow_unicode=False) or "document"
         response["Content-Disposition"] = f'attachment; filename="{filename}.{locale}.pdf"'

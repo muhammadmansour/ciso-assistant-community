@@ -499,6 +499,25 @@
 		};
 	}
 
+	/** Reject a drafted section: its text goes, and it is left empty with a
+	 * "✎" line saying what it should cover, ready for a source. */
+	function rejectSection(index: number) {
+		const list = draftReview[activeLocale];
+		if (!list?.[index]) return;
+		const h = outline.findIndex((x, i) => x.level === 2 && sectionNumber(i) === index);
+		if (h < 0) return;
+		if (!confirm(m.evdRejectSectionConfirm({ title: outline[h].text }))) return;
+		const { lines, start, end } = sectionRange(h);
+		const k = planIndex(h);
+		const purpose = (k >= 0 ? proposed?.[k]?.purpose : '')?.trim() || outline[h].text;
+		lines.splice(start + 1, end - start - 1, '', `✎ ${purpose}`, '');
+		draftReview = {
+			...draftReview,
+			[activeLocale]: list.map((s, i) => (i === index ? { source: '', empty: true } : s))
+		};
+		writeSections(lines, m.evdHistSectionRejected({ title: outline[h].text }));
+	}
+
 	/** Accept every drafted section; empty ones keep their box until written. */
 	function acceptAll() {
 		const list = draftReview[activeLocale];
@@ -3589,6 +3608,7 @@
 											minHeight="60vh"
 											review={activeReview}
 											onAcceptSection={acceptSection}
+											onRejectSection={rejectSection}
 											onAddSource={addSourceFor}
 											addingSource={sourceBusy}
 											selectionTools={data.aiAvailable ? selectionTools : undefined}
