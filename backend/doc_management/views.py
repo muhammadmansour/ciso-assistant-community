@@ -661,6 +661,13 @@ class DocumentContainerViewSet(PublishedReadMixin, BaseModelViewSet):
             content_html,
         )
         sections = len(re.findall(r"<h2[ >]", content_html))
+        # The direction follows the text itself, not the tab it was exported
+        # from: mostly Arabic letters means right to left and Arabic labels.
+        text_only = re.sub(r"<[^>]+>", " ", content_html + " " + title)
+        arabic_letters = len(re.findall(r"[\u0600-\u06FF\u0750-\u077F\uFB50-\uFDFF\uFE70-\uFEFF]", text_only))
+        latin_letters = len(re.findall(r"[A-Za-z]", text_only))
+        if arabic_letters or latin_letters:
+            locale = "ar" if arabic_letters >= latin_letters else "en"
         arabic = locale == "ar"
         tz = get_report_timezone()
         html_string = render_to_string(
