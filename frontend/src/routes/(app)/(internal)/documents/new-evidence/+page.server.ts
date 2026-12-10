@@ -157,12 +157,17 @@ export const load: PageServerLoad = async ({ fetch, locals, url }) => {
 
 	// Started from one side only: fill in the other, so a requirement brings its
 	// controls' library and a control brings the requirements it supports.
-	if (ras.length && !acs.length) {
-		acIds = [...new Set(ras.flatMap((ra) => (ra.applied_controls ?? []).map(idOf)))].slice(
-			0,
-			MAX_DERIVED
-		);
-		acs = await fetchAll('applied-controls', acIds);
+	// A requirement always brings the controls linked to it, besides any passed
+	// in (the edit form may hold only unsaved picks, or be out of date).
+	if (ras.length) {
+		const linked = ras.flatMap((ra) => (ra.applied_controls ?? []).map(idOf));
+		const missing = [...new Set(linked)]
+			.filter((id) => !acIds.includes(id))
+			.slice(0, Math.max(0, MAX_DERIVED - acs.length));
+		if (missing.length) {
+			acIds = [...acIds, ...missing];
+			acs = [...acs, ...(await fetchAll('applied-controls', missing))];
+		}
 	} else if (acs.length && !ras.length) {
 		raIds = [...new Set(acs.flatMap((ac) => (ac.requirement_assessments ?? []).map(idOf)))].slice(
 			0,
@@ -201,6 +206,34 @@ export const load: PageServerLoad = async ({ fetch, locals, url }) => {
 		seen.add(item.key);
 		library.push(item);
 	};
+
+	// The controls themselves come first: a new control with nothing attached
+	// yet is still a source (its description, status, owner and dates).
+	const label = (x: unknown) =>
+		!x ? '' : typeof x === 'string' ? x : ((x as Related).str ?? (x as Related).name ?? '');
+	for (const ac of acs) {
+		const owners = (ac.owner ?? []).map(label).filter(Boolean).join(', ');
+		const facts = [
+			ac.description,
+			ac.status ? `Status: ${label(ac.status)}` : '',
+			ac.category ? `Category: ${label(ac.category)}` : '',
+			ac.csf_function ? `Function: ${label(ac.csf_function)}` : '',
+			owners ? `Owner: ${owners}` : '',
+			ac.start_date ? `Start date: ${ac.start_date}` : '',
+			ac.eta ? `ETA: ${ac.eta}` : '',
+			ac.expiry_date ? `Expiry date: ${ac.expiry_date}` : '',
+			ac.reference_control ? `Reference control: ${label(ac.reference_control)}` : ''
+		].filter(Boolean);
+		add({
+			key: `applied-control:${ac.id}`,
+			kind: 'applied-control',
+			id: ac.id,
+			name: [ac.ref_id, ac.name].filter(Boolean).join(' ') || ac.id,
+			text: facts.join('\n'),
+			href: `/applied-controls/${ac.id}`,
+			linkedToControl: true
+		});
+	}
 
 	const scenarios = perControl.flatMap((p) => p.scenarios);
 	if (scenarios.length) {
