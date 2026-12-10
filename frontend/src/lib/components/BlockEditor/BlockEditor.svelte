@@ -39,6 +39,8 @@
 		 * in order (null: not under review). Only marks it; the text is unchanged. */
 		review?: (ReviewSection | null)[] | null;
 		onAcceptSection?: (index: number) => void;
+		/** Reject a drafted section: back to empty. */
+		onRejectSection?: (index: number) => void;
 		onAddSource?: (index: number) => void;
 		/** A source is being added: "Add source" waits. */
 		addingSource?: boolean;
@@ -68,6 +70,7 @@
 		class: className = '',
 		review = null,
 		onAcceptSection,
+		onRejectSection,
 		onAddSource,
 		addingSource = false,
 		selectionTools,
@@ -217,12 +220,14 @@
 		store.labels = {
 			source: m.blkSuggestionSource(),
 			accept: m.blkSuggestionAccept(),
+			reject: m.blkSuggestionReject(),
 			nothingTitle: m.blkReviewNothingTitle(),
 			nothingBody: m.blkReviewNothingBody(),
 			addSource: addingSource ? m.blkReviewAddingSource() : m.blkReviewAddSource(),
 			more: m.more()
 		};
 		store.onAccept = (i: number) => onAcceptSection?.(i);
+		store.onReject = (i: number) => onRejectSection?.(i);
 		store.onAddSource = (i: number) => onAddSource?.(i);
 		store.onMenu = onSectionMenu
 			? (i: number, b: HTMLElement) => {
@@ -1433,22 +1438,39 @@
 		background: var(--color-surface-100);
 		color: var(--color-surface-900);
 	}
-	.bn-editor :global(.bn-review-accept) {
+	/* Accept / Reject on a drafted section: the suggestion card's buttons. */
+	.bn-editor :global(.bn-review-actions) {
 		margin-inline-start: auto;
-		border-radius: 6px;
-		padding: 1px 8px;
-		font-size: 12px;
-		font-weight: 500;
-		color: rgb(79 59 216);
-		opacity: 0;
-		transition: opacity 0.15s;
+		display: inline-flex;
+		flex-shrink: 0;
+		align-items: center;
+		gap: 6px;
+		padding-inline-start: 8px;
 	}
-	.bn-editor :global(.bn-review-source:hover .bn-review-accept),
-	.bn-editor :global(.bn-review-accept:focus-visible) {
-		opacity: 1;
+	.bn-editor :global(.bn-review-accept),
+	.bn-editor :global(.bn-review-reject) {
+		font-size: 13px;
+		font-weight: 500;
+		line-height: 18px;
+		padding: 4px 12px;
+		border-radius: 8px;
+		white-space: nowrap;
+	}
+	.bn-editor :global(.bn-review-accept) {
+		background: #4f3bd8;
+		color: white;
 	}
 	.bn-editor :global(.bn-review-accept:hover) {
-		background: rgb(79 59 216 / 0.08);
+		background: #3f2fc0;
+	}
+	.bn-editor :global(.bn-review-reject) {
+		border: 1px solid var(--color-surface-300);
+		background: white;
+		color: var(--color-surface-700);
+	}
+	.bn-editor :global(.bn-review-reject:hover) {
+		background: var(--color-surface-50);
+		border-color: var(--color-surface-400);
 	}
 	.bn-editor :global(.bn-review-hidden) {
 		display: none;
