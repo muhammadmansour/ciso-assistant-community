@@ -4,7 +4,7 @@
 	import { afterNavigate, replaceState } from '$app/navigation';
 	import { goto } from '$app/navigation';
 	import { m } from '$paraglide/messages';
-	import { getLocale, setLocale } from '$paraglide/runtime';
+	import { getLocale } from '$paraglide/runtime';
 	import MarkdownRenderer from '$lib/components/MarkdownRenderer.svelte';
 	import BlockEditor from '$lib/components/BlockEditor/BlockEditor.svelte';
 	import type { ReviewSection } from '$lib/components/BlockEditor/review';
@@ -2215,92 +2215,36 @@
 		}
 	}
 
-	/** Export PDF: the draft as the editor shows it (same fonts, headings,
-	 * tables and direction), printed from a copy of the editor with the page's
-	 * own styles, through the browser's "Save as PDF". Pending suggestions are
-	 * left out (as when saved), and so is everything that is not the text:
-	 * review marks, source lines, buttons and menus. */
+	/** Export PDF: the draft (as saved: pending suggestions left out) rendered
+	 * on the server as a styled PDF, right to left in Arabic and left to right
+	 * in English, and downloaded straight away. */
 	let exportingPdf = $state(false);
 	async function exportPdf() {
-		if (!planned) return notify(m.evdNeedsDraft(), 'error');
-		const source =
-			(document.querySelector(
-				'[data-testid="draft-editor"] .bn-container'
-			) as HTMLElement | null) ??
-			(document.querySelector('[data-testid="draft-preview"]') as HTMLElement | null);
-		if (!source) return notify(m.evdNeedsDraft(), 'error');
+		if (!planned || !settledDraft.trim()) return notify(m.evdNeedsDraft(), 'error');
 		exportingPdf = true;
 		try {
-			const copy = source.cloneNode(true) as HTMLElement;
-			// A proposed removal keeps its original text; a proposed addition goes.
-			copy.querySelectorAll('.bn-suggestion').forEach((sg) => {
-				const body = sg.querySelector('.bn-suggestion-body');
-				if (sg.classList.contains('is-remove') && body)
-					sg.replaceWith(...Array.from(body.childNodes));
-				else sg.remove();
+			const res = await fetch('/documents/new-evidence/pdf', {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({
+					folder: folderId,
+					title: name,
+					locale: activeLocale,
+					markdown: settledDraft
+				})
 			});
-			copy
-				.querySelectorAll(
-					'.bn-side-menu, .bn-toolbar, .bn-menu, .bn-loader, .bn-review-source, .bn-review-empty, .bn-review-hidden, .bn-review-more, .bn-suggestion-footer, .bn-suggestion-actions, button, input, [contenteditable="false"]:not(img):not(table)'
-				)
-				.forEach((el) => el.remove());
-			copy
-				.querySelectorAll('.bn-review-mark')
-				.forEach((el) => el.classList.remove('bn-review-mark', 'is-first', 'is-last'));
-			copy
-				.querySelectorAll('[contenteditable]')
-				.forEach((el) => el.removeAttribute('contenteditable'));
-			copy
-				.querySelectorAll('.ProseMirror-selectednode, .ProseMirror-gapcursor')
-				.forEach((el) => el.classList.remove('ProseMirror-selectednode'));
-			copy.style.minHeight = '0';
-
-			const title = (name || 'evidence-document').trim();
-			const styles = Array.from(document.querySelectorAll('link[rel="stylesheet"], style'))
-				.map((node) => node.outerHTML)
-				.join('\n');
-			const dir = activeLocale === 'ar' ? 'rtl' : 'ltr';
-			const frame = document.createElement('iframe');
-			frame.setAttribute('aria-hidden', 'true');
-			frame.style.cssText =
-				'position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden';
-			document.body.appendChild(frame);
-			const doc = frame.contentDocument!;
-			doc.open();
-			doc.write(`<!doctype html><html lang="${activeLocale}" dir="${dir}" class="${document.documentElement.className}"><head><meta charset="utf-8"><title></title><base href="${location.origin}/">${styles}<style>
-				@page { size: A4; margin: 18mm 16mm; }
-				html, body { background: #fff !important; margin: 0; }
-				body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-				.pdf-page { padding: 0; }
-				.pdf-page .bn-container, .pdf-page .bn-editor { min-height: 0 !important; }
-				.pdf-page .ProseMirror { padding: 0 !important; outline: none !important; }
-				.pdf-page h1, .pdf-page h2, .pdf-page h3 { break-after: avoid; page-break-after: avoid; }
-				.pdf-page tr, .pdf-page img, .pdf-page blockquote { break-inside: avoid; page-break-inside: avoid; }
-			</style></head><body><div class="pdf-page" dir="${dir}"></div></body></html>`);
-			doc.close();
-			doc.title = title;
-			doc.querySelector('.pdf-page')!.appendChild(doc.importNode(copy, true));
-			// Styles and fonts first, or the PDF is printed unstyled.
-			await Promise.all(
-				Array.from(doc.querySelectorAll('link[rel="stylesheet"]')).map(
-					(link) =>
-						new Promise((resolve) => {
-							const l = link as HTMLLinkElement;
-							if (l.sheet) return resolve(null);
-							l.addEventListener('load', () => resolve(null));
-							l.addEventListener('error', () => resolve(null));
-							setTimeout(() => resolve(null), 3000);
-						})
-				)
-			);
-			await doc.fonts?.ready;
-			const win = frame.contentWindow!;
-			const cleanup = () => setTimeout(() => frame.remove(), 500);
-			win.addEventListener('afterprint', cleanup, { once: true });
-			win.focus();
-			win.print();
-			// Some browsers fire no afterprint: remove the frame later anyway.
-			setTimeout(() => frame.isConnected && frame.remove(), 60_000);
+			if (!res.ok) {
+				const data = await res.json().catch(() => ({}));
+				return notify(data.error ?? m.error(), 'error');
+			}
+			const blob = await res.blob();
+			const a = document.createElement('a');
+			a.href = URL.createObjectURL(blob);
+			a.download = `${(name || 'evidence-document').trim().replace(/[\\/:*?"<>|]+/g, '-')}.${activeLocale}.pdf`;
+			document.body.appendChild(a);
+			a.click();
+			a.remove();
+			setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 		} catch {
 			notify(m.error(), 'error');
 		} finally {
@@ -2315,16 +2259,6 @@
 	function discard() {
 		if (planned && !confirm(m.evdDiscardConfirm())) return;
 		leave();
-	}
-
-	async function switchUiLanguage() {
-		if (planned && !confirm(m.evdDiscardConfirm())) return;
-		const next = uiLocale === 'ar' ? 'en' : 'ar';
-		await fetch('/fe-api/user-preferences', {
-			method: 'PATCH',
-			body: JSON.stringify({ lang: next })
-		});
-		setLocale(next);
 	}
 
 	async function loadFolders() {
@@ -2516,13 +2450,6 @@
 						></i>{/if}{docStatus === 'change_requested' ? m.evdResubmit() : m.submitForReview()}
 				</button>
 			{/if}
-			<button
-				type="button"
-				class="text-sm text-gray-700 hover:text-[#1D53DA]"
-				onclick={switchUiLanguage}
-			>
-				{uiLocale === 'ar' ? 'English' : 'العربية'}
-			</button>
 		</div>
 	</header>
 

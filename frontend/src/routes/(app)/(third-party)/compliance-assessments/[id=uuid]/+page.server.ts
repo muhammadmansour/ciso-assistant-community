@@ -16,24 +16,61 @@ export const load = (async ({ fetch, params }) => {
 	const endpoint = `${BASE_API_URL}/${URLModel}/${params.id}/`;
 	const objectEndpoint = `${endpoint}object/`;
 
-	const res = await fetch(endpoint);
-	const compliance_assessment = await res.json();
+	const json = (url: string) => fetch(url).then((res) => res.json());
 
-	const object = await fetch(objectEndpoint).then((res) => res.json());
-
-	const tree = await fetch(`${endpoint}tree/`).then((res) => res.json());
-
-	const compliance_assessment_donut_values = await fetch(
+	// The charts are not awaited: the page shows first and fills them in as
+	// they arrive (SvelteKit streams these promises to the browser).
+	const compliance_assessment_donut_values = json(
 		`${BASE_API_URL}/${URLModel}/${params.id}/donut_data/`
-	).then((res) => res.json());
-
-	const global_score = await fetch(`${BASE_API_URL}/${URLModel}/${params.id}/global_score/`).then(
-		(res) => res.json()
+	).catch(() => null);
+	const global_score = json(`${BASE_API_URL}/${URLModel}/${params.id}/global_score/`).catch(
+		() => null
+	);
+	const threats = json(`${BASE_API_URL}/${URLModel}/${params.id}/threats_metrics/`).catch(
+		() => null
 	);
 
-	const threats = await fetch(`${BASE_API_URL}/${URLModel}/${params.id}/threats_metrics/`).then(
-		(res) => res.json()
+	const auditModel = getModelInfo('compliance-assessments');
+
+	// Everything else at once: none of these calls needs another's answer.
+	const selectFieldsLoad = Promise.all(
+		(auditModel.selectFields ?? []).map(async (selectField) => {
+			const response = await fetch(`${BASE_API_URL}/compliance-assessments/${selectField.field}/`);
+			if (!response.ok) {
+				console.error(`Failed to fetch data for ${selectField.field}: ${response.statusText}`);
+				return null;
+			}
+			const data = await response.json();
+			return [
+				selectField.field,
+				Object.entries(data).map(([key, value]) => ({
+					label: value,
+					value: selectField.valueType === 'number' ? parseInt(key) : key
+				}))
+			] as const;
+		})
 	);
+	const appliedControlsLoad = fetch(
+		`${BASE_API_URL}/compliance-assessments/${params.id}/action-plan/`
+	)
+		.then((res) => (res.ok ? res.json() : []))
+		.catch(() => []);
+
+	const [
+		compliance_assessment,
+		object,
+		tree,
+		frameworksMappings,
+		selectFields,
+		appliedControlsList
+	] = await Promise.all([
+		json(endpoint),
+		json(objectEndpoint),
+		json(`${endpoint}tree/`),
+		json(`/compliance-assessments/${params.id}/frameworks`),
+		selectFieldsLoad,
+		appliedControlsLoad
+	]);
 	const initialData = { baseline: compliance_assessment.id };
 	const auditCreateForm = await superValidate(initialData, zod(ComplianceAssessmentSchema), {
 		errors: false
@@ -48,31 +85,8 @@ export const load = (async ({ fetch, params }) => {
 		errors: false
 	});
 
-	const auditModel = getModelInfo('compliance-assessments');
-
 	const selectOptions: Record<string, any> = {};
-
-	const frameworksMappings = await fetch(`/compliance-assessments/${params.id}/frameworks`).then(
-		(res) => res.json()
-	);
-
-	if (auditModel.selectFields) {
-		for (const selectField of auditModel.selectFields) {
-			const url = `${BASE_API_URL}/compliance-assessments/${selectField.field}/`;
-			const response = await fetch(url);
-			if (response.ok) {
-				selectOptions[selectField.field] = await response.json().then((data) =>
-					Object.entries(data).map(([key, value]) => ({
-						label: value,
-						value: selectField.valueType === 'number' ? parseInt(key) : key
-					}))
-				);
-			} else {
-				console.error(`Failed to fetch data for ${selectField.field}: ${response.statusText}`);
-			}
-		}
-	}
-
+	for (const entry of selectFields) if (entry) selectOptions[entry[0]] = entry[1];
 	auditModel.selectOptions = selectOptions;
 
 	const form = await superValidate(zod(z.object({ id: z.string().uuid() })));
@@ -84,14 +98,9 @@ export const load = (async ({ fetch, params }) => {
 		targetIds: [params.id]
 	});
 
-	// Fetch applied controls count from the action plan endpoint
-	const appliedControlsRes = await fetch(
-		`${BASE_API_URL}/compliance-assessments/${params.id}/action-plan/`
-	);
-	const appliedControlsList = appliedControlsRes.ok ? await appliedControlsRes.json() : [];
 	const appliedControlsCount = Array.isArray(appliedControlsList)
 		? appliedControlsList.length
-		: appliedControlsList?.count ?? 0;
+		: (appliedControlsList?.count ?? 0);
 
 	return {
 		URLModel,
