@@ -96,6 +96,11 @@ CHAT_SYSTEM_PROMPT = (
     "\"purpose\", in the outline's language, keeping the sections you were not "
     "asked to change exactly as they were, in order) and set \"action\" to "
     "\"outline\". Leave \"draft\" empty then.\n"
+    "With NO draft yet, there is no text to write into: when the message asks "
+    "you to write or fill a section (\"write the introduction\"), do not claim "
+    "you wrote it. Put what that section should say into its \"purpose\" in "
+    "the outline (action \"outline\", the other sections unchanged), and say "
+    "in \"reply\" that its text is written when the user clicks Write draft.\n"
     "When the message is a question or asks for advice, answer it briefly in "
     "\"reply\" and leave \"draft\" empty.\n"
     "Set \"action\" to \"edit\" or \"outline\" only when the latest message asks "
@@ -408,6 +413,11 @@ def chat(messages, context) -> dict:
         # Once more with twice the room before giving up.
         raw = ask(min(budget * 2, MAX_EDIT_OUTPUT_TOKENS))
     answer = parse_chat(raw, can_edit, can_outline)
+    if answer.pop("wanted_edit", False) and not can_edit and not answer.get("outline"):
+        # It "wrote" text with no draft to put it in: never claim it did.
+        last = next((m.get("content", "") for m in reversed(messages) if isinstance(m, dict)), "")
+        arabic = any("\u0600" <= ch <= "\u06ff" for ch in str(last))
+        return {"reply": NO_DRAFT_YET_REPLY["ar" if arabic else "en"], "draft": None, "sources": []}
     answer["sources"] = real_sources(answer.get("sources"), context)
     if answer["draft"] and _same_text(answer["draft"], current):
         answer["draft"] = None
@@ -444,6 +454,15 @@ def edit_output_tokens(draft: str) -> int:
         MAX_EDIT_OUTPUT_TOKENS,
         max(unattended_max_output_tokens(), len(draft) // 2 + EDIT_HEADROOM_TOKENS),
     )
+
+
+NO_DRAFT_YET_REPLY = {
+    "en": "There is no draft yet, so there is nothing to write this into. Click "
+    "Write draft to write the sections from the outline; you can then ask me to "
+    "change any section.",
+    "ar": "لا توجد مسودة بعد، فلا يوجد نص أكتب فيه. اضغط «اكتب مسودة» لكتابة "
+    "الأقسام من المخطط، ثم اطلب مني تعديل أي قسم.",
+}
 
 
 def parse_chat(raw, can_edit=True, can_outline=False) -> dict:
@@ -486,6 +505,7 @@ def parse_chat(raw, can_edit=True, can_outline=False) -> dict:
         "sources": sources,
         "outline": outline,
         "kind": kind,
+        "wanted_edit": editing and not can_edit,
     }
 
 
