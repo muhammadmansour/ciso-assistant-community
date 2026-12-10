@@ -1573,6 +1573,7 @@
 			</div>
 
 				<!-- AI Analysis Questions (interactive) -->
+				<!-- Assessment Questions: hidden for now (commented out, kept to restore).
 				{#if page.data.requirementAssessment.requirement.questions != null && Object.keys(page.data.requirementAssessment.requirement.questions).length !== 0}
 					{@const reqQuestions = page.data.requirementAssessment.requirement.questions}
 					{@const questionEntries = Object.entries(reqQuestions)}
@@ -1598,7 +1599,7 @@
 									{@const currentAnswer = data?.answers?.[urn]}
 									{#if isQuestionVisible(question, data?.answers || {})}
 										<div class="border border-gray-200 rounded-xl px-5 py-4 {question.excluded ? 'opacity-50' : ''}">
-											<!-- Header row: Q number + question text -->
+											[Header row: Q number + question text]
 											<div class="flex items-start gap-4 mb-3">
 												<div class="shrink-0 min-w-[60px]">
 													<div class="text-sm font-bold text-gray-500">Q{idx + 1}</div>
@@ -1616,7 +1617,7 @@
 												</div>
 											</div>
 
-											<!-- Interactive choice buttons -->
+											[Interactive choice buttons]
 											{#if question.type === 'unique_choice'}
 												<div class="flex flex-row flex-wrap gap-1.5">
 													{#each question.choices as option}
@@ -1698,6 +1699,7 @@
 						{/if}
 					</div>
 				{/if}
+				-->
 
 				<!-- Observation -->
 					<div class="relative bg-white rounded-xl border border-gray-100 shadow-sm p-5">

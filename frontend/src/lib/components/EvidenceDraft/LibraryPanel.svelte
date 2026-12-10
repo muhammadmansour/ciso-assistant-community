@@ -237,6 +237,10 @@
 		return { icon: 'fa-file-lines', tile: 'bg-slate-100 text-slate-700' };
 	}
 
+	/** The items listed: the always-on evidence guidance is still given to the
+	 * AI but not shown. */
+	const listed = $derived(items.filter((i) => !i.alwaysOn));
+
 	function usable(item: LibraryItem) {
 		return !item.alwaysOn && (item.status ?? 'ready') === 'ready';
 	}
@@ -280,11 +284,11 @@
 	<div
 		class="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wide text-gray-500"
 	>
-		<span>{m.evdLibrarySources({ count: items.length })}</span>
+		<span>{m.evdLibrarySources({ count: listed.length })}</span>
 	</div>
 
 	<ul class="space-y-1.5">
-		{#each items as item (item.key)}
+		{#each listed as item (item.key)}
 			{@const look = kindLook(item)}
 			{@const focused = item.key === highlightKey}
 			<li

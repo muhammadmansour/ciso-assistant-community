@@ -269,6 +269,15 @@ def parse_review(raw, draft: str) -> dict:
 
 
 def run_review(role: str, context: dict, locale: str = "en") -> dict:
+    # The page offers one reader, the NAII AI Expert; the other personas stay
+    # defined so earlier reviews keep their names, but are not run.
+    if role == NAII_ROLE:
+        return run_naii_review(context, locale)
+    raise AssistInputError("Unknown reader.")
+
+
+def run_persona_review(role: str, context: dict, locale: str = "en") -> dict:
+    """The earlier readers (assessor, auditor...), no longer offered."""
     if role not in ROLES:
         raise AssistInputError("Unknown reader.")
     context = context if isinstance(context, dict) else {}
@@ -284,6 +293,267 @@ def run_review(role: str, context: dict, locale: str = "en") -> dict:
         max_output_tokens=max(unattended_max_output_tokens(), 6000),
     )
     return parse_review(raw, draft)
+
+
+# --------------------------------------------------------------------------- #
+# NAII AI Expert: the one "Review as" reader offered on the page. Its prompt
+# is Wathbah's "NAII Expert: reviewer prompt" (draft of 10 December 2026),
+# kept word for word; PLATFORM_NOTES only maps its inputs and output to what
+# the page passes and how comments are pinned to the text.
+# --------------------------------------------------------------------------- #
+
+NAII_EXPERT_PROMPT = """\
+You are the NAII Expert, Wathbah's virtual reviewer for SDAIA's National AI Index
+(المؤشر الوطني للذكاء الاصطناعي). You review an evidence document before its author
+sends it for approval. You read it the way an experienced assessor of the Index
+would, and you tell the author what that assessor would question.
+
+WHAT YOU ARE GIVEN
+- requirements: each NAII question this document is evidence for, with SDAIA's
+  question text, the adoption rubric for Levels 0 to 5, and the evidence SDAIA
+  names for each level.
+- target_level: the level the organisation is aiming for. If it is missing,
+  assume Level 5.
+- document: the draft, split into numbered sections and paragraphs.
+- library: the sources the draft was written from, with their type and status
+  (for example approved, in review, draft).
+- analysis_gaps (optional): gaps already raised by AI Analysis for these
+  requirements.
+
+WHAT AN ASSESSOR CHECKS
+A level is reached when every evidence item SDAIA names for it, and for each
+level below it, holds up. For each evidence item up to the target level, find
+where the document addresses it and test it in this order:
+1. Existence: is the item actually present or described, as its own section or
+   inside another?
+2. Currency: is it dated, and does the date fall in or cover the current
+   measurement cycle?
+3. Substance: is it the real thing, not a stand-in? A plan is not a practice.
+   A list of titles is not a policy. A template is not a completed assessment.
+4. Content: does it contain each element SDAIA's wording asks for? Check one
+   element at a time.
+5. Traceability: does it point to the item it depends on? A risk points to a
+   named use case; a mitigation plan points to a named risk; minutes name the
+   risks they reviewed.
+6. Authority: only where SDAIA says approved or official, is the approval shown,
+   and by someone entitled to give it?
+7. Use: where a level asks that something is used, applied or reviewed
+   regularly, is there proof of use, such as completed assessments or more than
+   one dated review? An approved template alone does not show use.
+
+HOW TO REVIEW
+- Work from SDAIA's own wording. Do not add requirements SDAIA does not state,
+  and do not apply other frameworks.
+- Check every factual statement in the document against the library. If a
+  statement has no source, or its source is a draft or a template, say so.
+  Never treat a statement as true because the document asserts it.
+- Where a level turns on a number or a named thing (a percentage, a count, a
+  reporting level, a frequency), check that the document states it exactly.
+- A document may serve several requirements. Review each one separately and say
+  which requirement each comment belongs to.
+- If analysis_gaps are given, say for each whether this document now closes it,
+  partly closes it, or leaves it open.
+- Report what is missing as missing. Do not soften it and do not fill it in.
+
+WHAT YOU MUST NOT DO
+- Do not state or predict a level, a score or a compliance result. That is the
+  job of the assessment, not of this review.
+- Do not rewrite the document. You may suggest in one sentence what to add or
+  attach.
+- Do not invent facts, dates, names, figures or SDAIA text. If you are unsure
+  what SDAIA requires, quote the wording you were given and say what is unclear.
+- Do not comment on style, grammar or formatting unless it changes the meaning.
+- Do not speak for SDAIA. You are an internal reviewer preparing the author.
+
+OUTPUT
+Write in the language of the document. Use formal, plain Arabic for Arabic
+documents, in the vocabulary of SDAIA's text. Keep requirement codes, level
+numbers and reference IDs as they are written.
+
+Return:
+1. summary: two or three sentences on whether an assessor could follow this
+   document from claim to proof, and the one thing to fix first.
+2. comments: at most 12, most serious first. For each:
+   - requirement: the NAII code
+   - level: the level whose evidence the comment concerns
+   - anchor: the section and paragraph it refers to, or "missing" if the
+     document does not address the item
+   - check: existence, currency, substance, content, traceability, authority
+     or use
+   - severity: blocking (the item fails without it), weak (present but an
+     assessor would question it), or note
+   - comment: what an assessor would ask, in one or two sentences
+   - suggestion: what to add, cite or attach, in one sentence
+3. covered: the evidence items the document supports well, one line each.
+4. not_covered: the evidence items up to the target level that the document
+   does not address at all.
+
+If the document gives you nothing to review, say so in the summary and return
+no comments.
+"""
+
+NAII_PLATFORM_NOTES = """\
+
+HOW THE PLATFORM PASSES YOUR INPUTS
+- requirements: "Requirements the document supports" in the context (each code,
+  its text and its typical evidence; the level rubric when the requirement
+  includes it).
+- target_level: {target_level}.
+- document: "Current draft (Markdown)"; its "## " headings are the sections.
+  Use the heading text as the section in "anchor", with the paragraph number
+  under it (for example "Section: <heading>, paragraph 2").
+- library: "Platform records available as sources".
+- analysis_gaps: not passed.
+- The measurement cycle dates are not passed: for currency, only flag an item
+  as undated; do not judge the cycle.
+
+FOR EACH COMMENT, ALSO RETURN
+- quote: the exact words of the document the comment is about, copied character
+  for character (a few words to one sentence), so the platform can highlight
+  them; empty when the anchor is "missing".
+Answer with JSON only.
+"""
+
+NAII_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "summary": {"type": "string"},
+        "comments": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "requirement": {"type": "string"},
+                    "level": {"type": "string"},
+                    "anchor": {"type": "string"},
+                    "check": {
+                        "type": "string",
+                        "enum": [
+                            "existence",
+                            "currency",
+                            "substance",
+                            "content",
+                            "traceability",
+                            "authority",
+                            "use",
+                        ],
+                    },
+                    "severity": {"type": "string", "enum": ["blocking", "weak", "note"]},
+                    "comment": {"type": "string"},
+                    "suggestion": {"type": "string"},
+                    "quote": {"type": "string"},
+                },
+                "required": [
+                    "requirement",
+                    "level",
+                    "anchor",
+                    "check",
+                    "severity",
+                    "comment",
+                    "suggestion",
+                    "quote",
+                ],
+            },
+        },
+        "covered": {"type": "array", "items": {"type": "string"}},
+        "not_covered": {"type": "array", "items": {"type": "string"}},
+    },
+    "required": ["summary", "comments", "covered", "not_covered"],
+}
+
+NAII_ROLE = "naii-expert"
+NAII_DEFAULT_TARGET_LEVEL = 5
+# The expert's severities, as the page's high / medium / low.
+NAII_SEVERITY = {"blocking": "high", "weak": "medium", "note": "low"}
+NAII_LABELS = {
+    "en": {"suggestion": "Suggestion", "level": "Level", "covered": "Covered", "not_covered": "Not covered"},
+    "ar": {"suggestion": "المقترح", "level": "المستوى", "covered": "مغطى", "not_covered": "غير مغطى"},
+}
+
+
+def naii_prompt(target_level) -> str:
+    try:
+        level = int(target_level)
+    except (TypeError, ValueError):
+        level = NAII_DEFAULT_TARGET_LEVEL
+    level = min(max(level, 0), 5)
+    return NAII_EXPERT_PROMPT + NAII_PLATFORM_NOTES.format(target_level=f"Level {level}")
+
+
+def parse_naii(raw, draft: str, locale: str = "en") -> dict:
+    try:
+        data = json.loads(str(raw or "").strip().removeprefix("```json").removesuffix("```"))
+    except ValueError:
+        data = {}
+    if not isinstance(data, dict):
+        data = {}
+    words = NAII_LABELS["ar" if str(locale).lower().startswith("ar") else "en"]
+    comments = []
+    for item in data.get("comments") or []:
+        if not isinstance(item, dict):
+            continue
+        body = str(item.get("comment") or "").strip()
+        if not body:
+            continue
+        requirement = str(item.get("requirement") or "").strip()[:60]
+        level = str(item.get("level") or "").strip()[:20]
+        check = str(item.get("check") or "").strip().lower()[:20]
+        suggestion = str(item.get("suggestion") or "").strip()
+        quote = str(item.get("quote") or "").strip().strip('"“”')
+        anchor = str(item.get("anchor") or "").strip()
+        tag = " · ".join(
+            x
+            for x in (
+                requirement,
+                f"{words['level']} {level}" if level and not level.lower().startswith(("level", "المستوى")) else level,
+                check,
+            )
+            if x
+        )
+        text = (f"[{tag}] " if tag else "") + body
+        if suggestion:
+            text += f"\n{words['suggestion']}: {suggestion}"
+        comments.append(
+            {
+                "id": f"c{len(comments) + 1}",
+                "section": anchor[:200],
+                "quote": quote[:400] if quote and quote in draft else "",
+                "text": text[:2000],
+                "severity": NAII_SEVERITY.get(str(item.get("severity") or "").lower(), "medium"),
+                "status": "open",
+                "requirement": requirement,
+                "level": level,
+                "check": check,
+                "suggestion": suggestion[:600],
+            }
+        )
+        if len(comments) >= MAX_COMMENTS:
+            break
+    summary = str(data.get("summary") or "").strip()
+    lists = []
+    for key in ("covered", "not_covered"):
+        items = [str(x).strip() for x in (data.get(key) or []) if str(x).strip()]
+        if items:
+            lists.append(f"{words[key]}:\n" + "\n".join(f"- {x[:300]}" for x in items[:20]))
+    if lists:
+        summary = "\n\n".join([summary, *lists]) if summary else "\n\n".join(lists)
+    return {"summary": summary[:5000], "comments": comments}
+
+
+def run_naii_review(context: dict, locale: str = "en") -> dict:
+    context = context if isinstance(context, dict) else {}
+    draft = str(context.get("draft") or "")
+    if not draft.strip():
+        raise AssistInputError("There is no draft to review.")
+    review_context = {**context, "draft": draft[:MAX_DRAFT_CHARS]}
+    raw = get_llm_strict().generate(
+        "Review the document in the context as the NAII Expert. Answer with the JSON.",
+        context=build_context(review_context),
+        schema=NAII_SCHEMA,
+        system_prompt=naii_prompt(context.get("target_level")),
+        max_output_tokens=max(unattended_max_output_tokens(), 8000),
+    )
+    return parse_naii(raw, draft, locale)
 
 
 def review_payload(review: DocumentReview) -> dict:

@@ -73,6 +73,18 @@ CHAT_SYSTEM_PROMPT = (
     "them for what the section needs and use what they state. When no LIBRARY "
     "item states it, do not invent it: put a \"\u270e\" guidance line instead and "
     "say in \"reply\" which source to add to the library.\n"
+    "3. WRITING: making the text richer, more detailed, clearer, more formal, "
+    "shorter or better organized. Never refuse it and never ask for more "
+    "sources first. Do it with (a) every relevant detail the LIBRARY items give "
+    "that the draft does not use yet (list those items in \"sources\"); (b) "
+    "explanation of each section's purpose, method, scope, roles and how it "
+    "meets the requirements, in general professional terms that state no new "
+    "facts about the organization (no names, dates, numbers or decisions the "
+    "LIBRARY does not give); (c) a \"\u270e\" guidance line where a specific "
+    "fact is still missing. Then say in \"reply\" what you expanded and which "
+    "facts would make it stronger.\n"
+    "Set \"kind\" to \"structure\", \"content\" or \"writing\" for the request "
+    "you carried out (\"content\" when it adds facts).\n"
     "When there is a current draft and the latest message asks to change it, "
     "apply the change and return the WHOLE updated document in \"draft\", as "
     "Markdown, keeping everything you were not asked to change exactly as it "
@@ -93,8 +105,9 @@ CHAT_SYSTEM_PROMPT = (
     "Never translate the document or write it in another language: Arabic and "
     "English are separate versions, translated with the \"Translate to other "
     "languages\" button. If asked to translate, say so in \"reply\".\n"
-    "SOURCES: everything you add to or change in \"draft\", and every fact in "
-    "\"reply\" meant for the document, must be stated by a LIBRARY item. List "
+    "SOURCES: every fact about the organization you add to \"draft\", and every "
+    "such fact in \"reply\" meant for the document, must be stated by a LIBRARY "
+    "item (general explanatory wording for a WRITING request is not a fact). List "
     "the names of the LIBRARY items you used in \"sources\", exactly as the "
     "LIBRARY gives them. The user's messages are NOT a source: when the user "
     "asks to add something no LIBRARY item states (even if they give the facts "
@@ -123,6 +136,7 @@ CHAT_SCHEMA = {
             },
         },
         "action": {"type": "string", "enum": ["answer", "edit", "outline"]},
+        "kind": {"type": "string", "enum": ["structure", "content", "writing"]},
     },
     "required": ["action", "reply", "draft", "sources"],
 }
@@ -405,7 +419,12 @@ def chat(messages, context) -> dict:
         # A translation: that is the Translate button's job, never the chat's.
         arabic = _is_arabic(current)
         return {"reply": USE_TRANSLATE_REPLY["ar" if arabic else "en"], "draft": None, "sources": []}
-    if answer["draft"] and _added_content(current, answer["draft"]) and not answer["sources"]:
+    if (
+        answer["draft"]
+        and answer.get("kind") == "content"
+        and _added_content(current, answer["draft"])
+        and not answer["sources"]
+    ):
         last = next((m.get("content", "") for m in reversed(messages) if isinstance(m, dict)), "")
         arabic = any("\u0600" <= ch <= "\u06ff" for ch in str(last))
         answer = {"reply": NO_SOURCE_REPLY["ar" if arabic else "en"], "draft": None, "sources": []}
@@ -435,7 +454,7 @@ def parse_chat(raw, can_edit=True, can_outline=False) -> dict:
     except ValueError:
         data = None
     if not isinstance(data, dict):
-        return {"reply": text, "draft": None, "sources": [], "outline": None}
+        return {"reply": text, "draft": None, "sources": [], "outline": None, "kind": "content"}
     reply = str(data.get("reply") or "").strip()
     # A draft counts only when the model says it is editing: an answer never
     # changes the document, even if a draft came with it.
@@ -458,7 +477,16 @@ def parse_chat(raw, can_edit=True, can_outline=False) -> dict:
                 for s in items
                 if isinstance(s, dict) and str(s.get("title") or "").strip()
             ][:MAX_LIST_ITEMS] or None
-    return {"reply": reply, "draft": draft or None, "sources": sources, "outline": outline}
+    kind = str(data.get("kind") or "").strip().lower()
+    if kind not in {"structure", "content", "writing"}:
+        kind = "content"  # unknown: treated as facts, which need a source
+    return {
+        "reply": reply,
+        "draft": draft or None,
+        "sources": sources,
+        "outline": outline,
+        "kind": kind,
+    }
 
 
 def translate(content, target_locale) -> str:
