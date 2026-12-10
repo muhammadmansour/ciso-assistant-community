@@ -13,7 +13,7 @@
 
 	let { reviews, locale, running = null, onAsk, onOpenReview }: Props = $props();
 
-	let selected = $state('assessor');
+	let selected = $state(REVIEW_ROLES[0].key);
 	let showMore = $state(false);
 	const visible = $derived(REVIEW_ROLES.filter((r) => !r.more || showMore || r.key === selected));
 </script>
@@ -39,19 +39,21 @@
 				<span class="block text-xs text-gray-600">{role.question()}</span>
 			</button>
 		{/each}
-		<button
-			type="button"
-			class="flex w-full items-center justify-between rounded-lg px-3 py-2 text-start text-gray-800 hover:bg-gray-50"
-			aria-expanded={showMore}
-			onclick={() => (showMore = !showMore)}
-		>
-			{showMore ? m.evdFewerReaders() : m.evdMoreReaders()}
-			<i
-				class="fa-solid {showMore
-					? 'fa-chevron-up'
-					: 'fa-chevron-right rtl:rotate-180'} text-[10px] text-gray-500"
-			></i>
-		</button>
+		{#if REVIEW_ROLES.some((r) => r.more)}
+			<button
+				type="button"
+				class="flex w-full items-center justify-between rounded-lg px-3 py-2 text-start text-gray-800 hover:bg-gray-50"
+				aria-expanded={showMore}
+				onclick={() => (showMore = !showMore)}
+			>
+				{showMore ? m.evdFewerReaders() : m.evdMoreReaders()}
+				<i
+					class="fa-solid {showMore
+						? 'fa-chevron-up'
+						: 'fa-chevron-right rtl:rotate-180'} text-[10px] text-gray-500"
+				></i>
+			</button>
+		{/if}
 	</div>
 
 	{#if reviews.length}

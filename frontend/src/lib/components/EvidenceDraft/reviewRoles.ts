@@ -40,8 +40,13 @@ export interface ReviewRole {
 	more?: boolean;
 }
 
-// Keys match backend/doc_management/reviews.py ROLES.
+// The one reader offered (backend/doc_management/reviews.py NAII_ROLE).
 export const REVIEW_ROLES: ReviewRole[] = [
+	{ key: 'naii-expert', label: m.evdRoleNaiiExpert, question: m.evdRoleNaiiExpertQ }
+];
+
+// Earlier readers, no longer offered: their past reviews keep their names.
+const EARLIER_ROLES: ReviewRole[] = [
 	{ key: 'assessor', label: m.evdRoleAssessor, question: m.evdRoleAssessorQ },
 	{ key: 'internal-auditor', label: m.evdRoleAuditor, question: m.evdRoleAuditorQ },
 	{ key: 'legal-counsel', label: m.evdRoleLegal, question: m.evdRoleLegalQ },
@@ -54,7 +59,7 @@ export const REVIEW_ROLES: ReviewRole[] = [
 
 export function roleLabel(key: string): string {
 	if (key === 'author') return m.evdCommentByYou();
-	return REVIEW_ROLES.find((r) => r.key === key)?.label() ?? key;
+	return [...REVIEW_ROLES, ...EARLIER_ROLES].find((r) => r.key === key)?.label() ?? key;
 }
 
 /** "today 12:05" or "6 Dec", like the design. */
