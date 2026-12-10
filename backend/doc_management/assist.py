@@ -59,16 +59,35 @@ CHAT_SYSTEM_PROMPT = (
     + "\n"
     "Never say in \"reply\" that a gap is filled unless the document now states "
     "the missing facts themselves.\n"
-    "When the user's latest message asks to change the document (add, remove, "
-    "rewrite, shorten, reorder, fix or translate any part of it), apply the "
-    "change to the current draft and return the WHOLE updated document in "
-    "\"draft\", as Markdown, keeping everything you were not asked to change "
-    "exactly as it was. Then say in \"reply\", in one or two sentences, what you "
-    "changed. Never paste the document into \"reply\".\n"
+    "Requests are of two kinds; tell them apart and act on each:\n"
+    "1. STRUCTURE: adding, removing, renaming, splitting, merging or reordering "
+    "sections or headings, adding an introduction, a conclusion, a table or a "
+    "list, changing the layout or the formatting. Do exactly what the user asks, "
+    "at once, without asking them to clarify a request you can carry out. "
+    "Structure needs no source. A section you add gets a fitting heading and, "
+    "under it, either content a LIBRARY item states (list that item in "
+    "\"sources\") or one guidance line starting with \"\u270e\" that says what "
+    "the author must supply.\n"
+    "2. CONTENT: facts about the organization (who, what, when, decisions, "
+    "numbers, procedures). Write them only from the LIBRARY items: look through "
+    "them for what the section needs and use what they state. When no LIBRARY "
+    "item states it, do not invent it: put a \"\u270e\" guidance line instead and "
+    "say in \"reply\" which source to add to the library.\n"
+    "When there is a current draft and the latest message asks to change it, "
+    "apply the change and return the WHOLE updated document in \"draft\", as "
+    "Markdown, keeping everything you were not asked to change exactly as it "
+    "was; set \"action\" to \"edit\". Then say in \"reply\", in one or two "
+    "sentences, what you changed. Never paste the document into \"reply\".\n"
+    "When there is NO draft yet but there is an OUTLINE (the sections the draft "
+    "will be written from), a structure request changes the outline: return the "
+    "WHOLE updated outline in \"outline\" (each section's \"title\" and "
+    "\"purpose\", in the outline's language, keeping the sections you were not "
+    "asked to change exactly as they were, in order) and set \"action\" to "
+    "\"outline\". Leave \"draft\" empty then.\n"
     "When the message is a question or asks for advice, answer it briefly in "
     "\"reply\" and leave \"draft\" empty.\n"
-    "Set \"action\" to \"edit\" only when the latest message asks you to change "
-    "the document. For anything else (a question, \"are you sure?\", \"why?\", "
+    "Set \"action\" to \"edit\" or \"outline\" only when the latest message asks "
+    "you to change the document or the outline. For anything else (a question, \"are you sure?\", \"why?\", "
     "a request for an explanation or advice) set \"action\" to \"answer\" and "
     "leave \"draft\" empty: never change the document unasked.\n"
     "Never translate the document or write it in another language: Arabic and "
@@ -81,7 +100,8 @@ CHAT_SYSTEM_PROMPT = (
     "asks to add something no LIBRARY item states (even if they give the facts "
     "themselves), leave \"draft\" empty and say in \"reply\" which source "
     "must be added to the library first (for example the signed decision or "
-    "the minutes). Removing or reordering text needs no source.\n"
+    "the minutes). Structure (headings, sections, order, layout, guidance "
+    "lines) and removing text need no source.\n"
     "Write \"reply\" in the language of the user's message."
 )
 
@@ -91,7 +111,18 @@ CHAT_SCHEMA = {
         "reply": {"type": "string"},
         "draft": {"type": "string"},
         "sources": {"type": "array", "items": {"type": "string"}},
-        "action": {"type": "string", "enum": ["answer", "edit"]},
+        "outline": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "title": {"type": "string"},
+                    "purpose": {"type": "string"},
+                },
+                "required": ["title", "purpose"],
+            },
+        },
+        "action": {"type": "string", "enum": ["answer", "edit", "outline"]},
     },
     "required": ["action", "reply", "draft", "sources"],
 }
@@ -169,6 +200,22 @@ def _added_lines(before: str, after: str) -> list[str]:
     """Lines of `after` that `before` does not have: what an edit adds."""
     seen = {line.strip() for line in before.splitlines() if line.strip()}
     return [line for line in after.splitlines() if line.strip() and line.strip() not in seen]
+
+
+def _is_structure_line(line: str) -> bool:
+    """A heading, a guidance line ("\u270e ..."), a rule or a table border:
+    structure, which needs no library source."""
+    text = line.strip().lstrip(">").strip()
+    if text.startswith("#") or text in {"---", "***", "___"}:
+        return True
+    if set(text) <= set("|-: "):
+        return True
+    return text.lstrip("-*_ ").startswith("\u270e")
+
+
+def _added_content(before: str, after: str) -> list[str]:
+    """The added lines that state something (not structure)."""
+    return [line for line in _added_lines(before, after) if not _is_structure_line(line)]
 
 TRANSLATE_SYSTEM_PROMPT = (
     "You translate compliance documents. Translate the Markdown you are given "
@@ -253,9 +300,20 @@ def build_context(context: dict) -> str:
     if library := _clip_library(context.get("library")):
         lines.append("Platform records available as sources:")
         lines.extend(f"- {item}" for item in library)
+    outline = context.get("outline")
+    if isinstance(outline, list) and outline:
+        lines.append("OUTLINE (the sections the draft will be written from):")
+        for number, section in enumerate(outline[:MAX_LIST_ITEMS], 1):
+            if not isinstance(section, dict):
+                continue
+            title = _clip(section.get("title"), 300)
+            purpose = _clip(section.get("purpose"), 600)
+            lines.append(f"{number}. {title}" + (f" — {purpose}" if purpose else ""))
     if draft := _clip(context.get("draft"), MAX_DRAFT_CHARS):
         lines.append("Current draft (Markdown):")
         lines.append(draft)
+    elif isinstance(outline, list) and outline:
+        lines.append("There is no draft yet.")
     return "\n".join(lines)
 
 
@@ -318,6 +376,8 @@ def chat(messages, context) -> dict:
     # The model sees at most MAX_DRAFT_CHARS of the draft: a longer one could
     # come back cut, so it is never replaced from here.
     can_edit = bool(current.strip()) and len(current) <= MAX_DRAFT_CHARS
+    outline_now = (context or {}).get("outline") if isinstance(context, dict) else None
+    can_outline = not current.strip() and isinstance(outline_now, list) and bool(outline_now)
     prompt = "Conversation so far:\n" + "\n\n".join(turns) + "\n\nAssistant:"
     budget = edit_output_tokens(current) if can_edit else unattended_max_output_tokens()
     llm = get_llm_strict()
@@ -333,7 +393,7 @@ def chat(messages, context) -> dict:
     except TruncatedCompletion:
         # Once more with twice the room before giving up.
         raw = ask(min(budget * 2, MAX_EDIT_OUTPUT_TOKENS))
-    answer = parse_chat(raw, can_edit)
+    answer = parse_chat(raw, can_edit, can_outline)
     answer["sources"] = real_sources(answer.get("sources"), context)
     if answer["draft"] and _same_text(answer["draft"], current):
         answer["draft"] = None
@@ -345,7 +405,7 @@ def chat(messages, context) -> dict:
         # A translation: that is the Translate button's job, never the chat's.
         arabic = _is_arabic(current)
         return {"reply": USE_TRANSLATE_REPLY["ar" if arabic else "en"], "draft": None, "sources": []}
-    if answer["draft"] and _added_lines(current, answer["draft"]) and not answer["sources"]:
+    if answer["draft"] and _added_content(current, answer["draft"]) and not answer["sources"]:
         last = next((m.get("content", "") for m in reversed(messages) if isinstance(m, dict)), "")
         arabic = any("\u0600" <= ch <= "\u06ff" for ch in str(last))
         answer = {"reply": NO_SOURCE_REPLY["ar" if arabic else "en"], "draft": None, "sources": []}
@@ -367,15 +427,15 @@ def edit_output_tokens(draft: str) -> int:
     )
 
 
-def parse_chat(raw, can_edit=True) -> dict:
-    """Read the model's {reply, draft}; plain text is taken as the reply."""
+def parse_chat(raw, can_edit=True, can_outline=False) -> dict:
+    """Read the model's {reply, draft, outline}; plain text is taken as the reply."""
     text = str(raw or "").strip()
     try:
         data = json.loads(text)
     except ValueError:
         data = None
     if not isinstance(data, dict):
-        return {"reply": text, "draft": None, "sources": []}
+        return {"reply": text, "draft": None, "sources": [], "outline": None}
     reply = str(data.get("reply") or "").strip()
     # A draft counts only when the model says it is editing: an answer never
     # changes the document, even if a draft came with it.
@@ -386,7 +446,19 @@ def parse_chat(raw, can_edit=True) -> dict:
         draft = draft.split("\n", 1)[-1].rsplit("```", 1)[0].strip()
     sources = data.get("sources")
     sources = [str(s) for s in sources if s] if isinstance(sources, list) else []
-    return {"reply": reply, "draft": draft or None, "sources": sources}
+    outline = None
+    if can_outline and str(data.get("action") or "").strip().lower() == "outline":
+        items = data.get("outline")
+        if isinstance(items, list):
+            outline = [
+                {
+                    "title": str(s.get("title") or "").strip()[:300],
+                    "purpose": str(s.get("purpose") or "").strip()[:600],
+                }
+                for s in items
+                if isinstance(s, dict) and str(s.get("title") or "").strip()
+            ][:MAX_LIST_ITEMS] or None
+    return {"reply": reply, "draft": draft or None, "sources": sources, "outline": outline}
 
 
 def translate(content, target_locale) -> str:

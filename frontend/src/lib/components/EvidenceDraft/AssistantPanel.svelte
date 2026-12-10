@@ -39,6 +39,8 @@
 		/** Propose an edit the assistant made (or, with `restore`, put a draft
 		 * back); returns the draft as it was before. */
 		onEditDraft?: (markdown: string, restore?: boolean, sources?: string[]) => string;
+		/** Before a draft: the assistant's changed outline (structure requests). */
+		onEditOutline?: (sections: { title: string; purpose: string }[]) => void;
 		onOpenLibrary?: () => void;
 		/** Text to start the next question with (e.g. "About <file>: "); cleared once used. */
 		prefill?: string;
@@ -60,6 +62,7 @@
 		getContext,
 		onInsert,
 		onEditDraft,
+		onEditOutline,
 		onOpenLibrary,
 		prefill = $bindable(''),
 		scoped = false,
@@ -125,9 +128,16 @@
 	}
 
 	/** A reply; when it carries an edited document, the draft takes it at once. */
-	function reply(data: { reply?: string; draft?: string; sources?: string[] }): SessionMessage {
+	function reply(data: {
+		reply?: string;
+		draft?: string;
+		sources?: string[];
+		outline?: { title: string; purpose: string }[];
+	}): SessionMessage {
 		const content = data.reply ?? '';
 		const sources = Array.isArray(data.sources) ? data.sources.map(String).filter(Boolean) : [];
+		if (Array.isArray(data.outline) && data.outline.length && onEditOutline)
+			onEditOutline(data.outline);
 		if (data.draft && onEditDraft) {
 			const previous = onEditDraft(data.draft, false, sources);
 			return { role: 'assistant', content, sources, edit: { previous, undone: false } };
