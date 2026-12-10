@@ -72,7 +72,19 @@
 			domain: data.compliance_assessment.folder.id
 		});
 
-	const has_threats = data.threats.total_unique_threats > 0;
+	// The charts' data is streamed: kept here once it arrives, and the last
+	// values stay shown while a refresh is on its way.
+	let donutData: any = $state(null);
+	let globalScore: any = $state(null);
+	let threatsData: any = $state(null);
+	$effect(() => {
+		let current = true;
+		Promise.resolve(data.compliance_assessment_donut_values).then((v) => current && (donutData = v));
+		Promise.resolve(data.global_score).then((v) => current && (globalScore = v));
+		Promise.resolve(data.threats).then((v) => current && (threatsData = v));
+		return () => (current = false);
+	});
+	const has_threats = $derived((threatsData?.total_unique_threats ?? 0) > 0);
 
 	const objectsNotVisibleLabel = (count: number): string => {
 		return m.objectsNotVisible({ count });
@@ -416,7 +428,7 @@
 	}
 
 	let tree = $derived(data.tree);
-	let compliance_assessment_donut_values = $derived(data.compliance_assessment_donut_values);
+	let compliance_assessment_donut_values = $derived(donutData);
 
 	let exportPopupOpen = $state(false);
 	let filterPopupOpen = $state(false);
@@ -739,21 +751,32 @@
 			</div>
 
 			<!-- Charts row -->
+			{#if !compliance_assessment_donut_values || !globalScore}
+				<div
+					class="bg-white rounded-lg border border-gray-200 p-6 shadow-sm"
+					data-testid="charts-loading"
+				>
+					<div class="flex animate-pulse items-center gap-6">
+						<div class="size-40 shrink-0 rounded-full bg-gray-100"></div>
+						<div class="flex flex-1 gap-4">
+							<div class="h-40 flex-1 rounded-lg bg-gray-100"></div>
+							<div class="h-40 flex-1 rounded-lg bg-gray-100"></div>
+						</div>
+					</div>
+				</div>
+			{:else}
 			{#key compliance_assessment_donut_values}
 				<div class="bg-white rounded-lg border border-gray-200 p-6 shadow-sm">
 					<div class="flex items-start gap-6">
-						{#if data.global_score.score >= 0}
+						{#if globalScore.score >= 0}
 							<div class="flex flex-col justify-center items-center">
 								<ProgressRing
 									strokeWidth="18px"
-									meterStroke={displayScoreColor(
-										data.global_score.score,
-										data.global_score.max_score
-									)}
-									value={(data.global_score.score * 100) / data.global_score.max_score}
+									meterStroke={displayScoreColor(globalScore.score, globalScore.max_score)}
+									value={(globalScore.score * 100) / globalScore.max_score}
 									size="size-40"
 								>
-									<p class="font-semibold text-3xl">{data.global_score.score}</p>
+									<p class="font-semibold text-3xl">{globalScore.score}</p>
 								</ProgressRing>
 								<div class="text-sm font-semibold py-2 text-gray-600">{m.maturity()}</div>
 							</div>
@@ -806,6 +829,7 @@
 					</div>
 				</div>
 			{/key}
+			{/if}
 
 			<!-- Associated Requirements -->
 			<div class="bg-white rounded-lg border border-gray-200 shadow-sm">
@@ -1064,8 +1088,8 @@
 		{#key compliance_assessment_donut_values}
 			<div class="bg-white rounded-lg border border-gray-200 p-5 shadow-sm">
 				<h3 class="text-sm font-semibold text-gray-900 mb-4">{m.progress()}</h3>
-				{#if data.global_score && data.global_score.score >= 0 && data.global_score.max_score > 0}
-					{@const progressPercent = Math.round((data.global_score.score * 100) / data.global_score.max_score)}
+				{#if globalScore && globalScore.score >= 0 && globalScore.max_score > 0}
+					{@const progressPercent = Math.round((globalScore.score * 100) / globalScore.max_score)}
 					{@const circumference = 2 * Math.PI * 45}
 					{@const strokeDashoffset = circumference - (progressPercent / 100) * circumference}
 					<div class="flex items-center justify-center mb-4">
@@ -1235,7 +1259,7 @@
 				onclick={openThreatsDialog}
 			>
 				<i class="fa-solid fa-triangle-exclamation"></i>
-				<span class="font-bold">{data.threats.total_unique_threats}</span>
+				<span class="font-bold">{threatsData.total_unique_threats}</span>
 				<span>{m.potentialThreats()}</span>
 			</button>
 		{/if}
@@ -1257,7 +1281,7 @@
 		</div>
 
 		<div class="threats-content">
-			<ForceCirclePacking data={data.threats.graph} name="threats_graph" height="h-[600px]" />
+			<ForceCirclePacking data={threatsData?.graph} name="threats_graph" height="h-[600px]" />
 		</div>
 	</dialog>
 {/if}

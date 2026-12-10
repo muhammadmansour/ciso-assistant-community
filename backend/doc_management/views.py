@@ -600,6 +600,73 @@ class DocumentContainerViewSet(PublishedReadMixin, BaseModelViewSet):
             status=status.HTTP_201_CREATED,
         )
 
+    @action(detail=False, methods=["post"], url_path="draft-pdf")
+    def draft_pdf(self, request):
+        """The drafting page's Export PDF: the draft's Markdown as a styled PDF,
+        right to left for Arabic and left to right for English, for someone
+        allowed to add documents in `folder`."""
+        import html as html_lib
+
+        import markdown as md_lib
+
+        from core.branding import cairo_font_face_css
+
+        if not WEASYPRINT_AVAILABLE:
+            return Response(
+                {"error": "PDF export is not available on this server."},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
+        try:
+            folder = Folder.objects.get(id=request.data.get("folder"))
+        except (Folder.DoesNotExist, DjangoValidationError, ValueError, TypeError):
+            return Response({"folder": "Required / not found."}, status=status.HTTP_400_BAD_REQUEST)
+        if not RoleAssignment.is_access_allowed(
+            user=request.user,
+            perm=Permission.objects.get(codename="add_documentcontainer"),
+            folder=folder,
+        ):
+            return Response(
+                {"folder": "You do not have permission to add documents here."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        markdown_text = str(request.data.get("markdown") or "")
+        if not markdown_text.strip():
+            return Response({"error": "There is no draft to export."}, status=status.HTTP_400_BAD_REQUEST)
+        if len(markdown_text) > 400_000:
+            return Response({"error": "The draft is too long to export."}, status=status.HTTP_400_BAD_REQUEST)
+        locale = "ar" if str(request.data.get("locale") or "").lower().startswith("ar") else "en"
+        title = str(request.data.get("title") or "").strip()[:300] or "Document"
+        # Raw HTML in the Markdown is escaped, so the draft cannot inject markup
+        # ("<" only: ">" starts a quote in Markdown).
+        source = markdown_text.replace("&", "&amp;").replace("<", "&lt;")
+        content_html = md_lib.markdown(
+            source, extensions=["tables", "fenced_code", "sane_lists", "nl2br"]
+        )
+        # The draft's own leading "# Title" becomes the PDF's title.
+        first = re.match(r"^\s*<h1>(.*?)</h1>", content_html, flags=re.DOTALL)
+        if first:
+            content_html = content_html[first.end():]
+            heading = html_lib.unescape(re.sub(r"<[^>]+>", "", first.group(1))).strip()
+            if heading:
+                title = heading[:300]
+        tz = get_report_timezone()
+        html_string = render_to_string(
+            "doc_management/draft_pdf.html",
+            {
+                "title": title,
+                "lang": locale,
+                "dir": "rtl" if locale == "ar" else "ltr",
+                "date": timezone.now().astimezone(tz).strftime("%Y-%m-%d"),
+                "content_html": content_html,
+                "font_css": cairo_font_face_css(),
+            },
+        )
+        pdf = HTML(string=html_string, url_fetcher=_safe_url_fetcher).write_pdf()
+        response = HttpResponse(pdf, content_type="application/pdf")
+        filename = slugify(title, allow_unicode=False) or "document"
+        response["Content-Disposition"] = f'attachment; filename="{filename}.{locale}.pdf"'
+        return response
+
     @action(detail=False, methods=["get", "post"], url_path="assist")
     def assist(self, request):
         """AI help while drafting. GET says whether AI is configured; POST runs
