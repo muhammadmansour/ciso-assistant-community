@@ -3123,9 +3123,9 @@ class Asset(
     def _get_security_objective_scale(cls) -> str:
         """Fetches the global setting for the security objective scale."""
         settings = GlobalSettings.objects.filter(name="general").first()
-        if settings:
-            return settings.value.get("security_objective_scale", "1-4")
-        return "1-4"
+        scale = settings.value.get("security_objective_scale") if settings else None
+        # An empty or unknown stored value falls back to the default scale.
+        return scale if scale in cls.SECURITY_OBJECTIVES_SCALES else "1-4"
 
     def get_security_objectives(self) -> dict[str, dict[str, dict[str, int | bool]]]:
         """
@@ -3256,10 +3256,12 @@ class Asset(
             return []
         general_settings = GlobalSettings.objects.filter(name="general").first()
         scale = (
-            general_settings.value.get("security_objective_scale", "1-4")
+            general_settings.value.get("security_objective_scale")
             if general_settings
-            else "1-4"
+            else None
         )
+        if scale not in Asset.SECURITY_OBJECTIVES_SCALES:
+            scale = "1-4"
         return [
             {key: self.SECURITY_OBJECTIVES_SCALES[scale][content.get("value", 0)]}
             for key, content in sorted(
@@ -3309,10 +3311,12 @@ class Asset(
             return []
         general_settings = GlobalSettings.objects.filter(name="general").first()
         scale = (
-            general_settings.value.get("security_objective_scale", "1-4")
+            general_settings.value.get("security_objective_scale")
             if general_settings
-            else "1-4"
+            else None
         )
+        if scale not in Asset.SECURITY_OBJECTIVES_SCALES:
+            scale = "1-4"
         return [
             {key: self.SECURITY_OBJECTIVES_SCALES[scale][content.get("value", 0)]}
             for key, content in sorted(
@@ -3502,6 +3506,30 @@ class AssetClass(NameDescriptionMixin, FolderMixin, PublishInRootFolderMixin):
             return self.name
         else:
             return f"{self.parent.full_path}/{self.name}"
+
+    @classmethod
+    def path_index(cls) -> dict:
+        """Map each asset class's lowercased full path ("parent/child") to it.
+
+        Used by the Data Wizard to resolve the asset class column. All paths
+        come from a single query instead of one parent lookup per node."""
+        nodes = {node.id: node for node in cls.objects.all()}
+        paths: dict = {}
+
+        def path_of(node, seen=()):
+            if node.id in paths:
+                return paths[node.id]
+            name = (node.name or "").strip()
+            parent = nodes.get(node.parent_id)
+            # A cycle in the parent chain stops at the node itself.
+            if parent is None or parent.id in seen:
+                path = name
+            else:
+                path = f"{path_of(parent, seen + (node.id,))}/{name}"
+            paths[node.id] = path
+            return path
+
+        return {path_of(node).lower(): node for node in nodes.values()}
 
     @classmethod
     def build_tree(cls):

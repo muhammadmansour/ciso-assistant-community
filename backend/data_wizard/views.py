@@ -347,9 +347,12 @@ def _get_security_objective_scale() -> list:
 
     settings = GlobalSettings.objects.filter(name="general").first()
     scale_key = (
-        settings.value.get("security_objective_scale", "1-4") if settings else "1-4"
+        settings.value.get("security_objective_scale") if settings else None
     )
-    return Asset.SECURITY_OBJECTIVES_SCALES[scale_key]
+    # An empty or unknown stored value falls back to the default scale.
+    return Asset.SECURITY_OBJECTIVES_SCALES.get(
+        scale_key or "1-4", Asset.SECURITY_OBJECTIVES_SCALES["1-4"]
+    )
 
 
 def _reverse_scale_value(display_val: str, scale: list) -> int | None:
@@ -913,9 +916,27 @@ class Error:
     record: dict
     error: str
     is_warning: bool = False
+    # Spreadsheet row (1 is the header), set by the shared record loop.
+    row: Optional[int] = None
 
     def to_dict(self) -> dict:
-        return {"record": self.record, "error": self.error}
+        data = {"record": self.record, "error": self.error}
+        if self.row is not None:
+            data["row"] = self.row
+        return data
+
+
+def describe_unexpected_error(error: Exception) -> str:
+    """Short, user-facing reason for an unexpected import failure: the
+    exception type and message, but never a database error's text, which can
+    carry SQL or stored values. The full traceback goes to the server log."""
+    from django.db import DatabaseError
+
+    name = type(error).__name__
+    if isinstance(error, DatabaseError):
+        return f"Unexpected database error ({name}), see the server logs"
+    text = " ".join(str(error).split())[:200]
+    return f"Unexpected error ({name}: {text})" if text else f"Unexpected error ({name})"
 
 
 def readable_error(error: Any) -> str:
@@ -1180,74 +1201,99 @@ class RecordConsumer(ABC, Generic[ContextT]):
         )
         viewable_ids = set(viewable_ids)
 
-        for record in records:
-            record_data, error = self.prepare_create(record, context)
-            if error is not None:
-                if error.is_warning:
-                    results.warnings.append(error)
-                else:
-                    results.add_error(error)
-                    if self.on_conflict == ConflictMode.STOP:
-                        results.stopped = True
-                        break
-                    continue
-
-            existing = None
-            internal_id = record.get("internal_id")
-            if internal_id:
-                try:
-                    existing = model_class.objects.filter(
-                        pk=internal_id, id__in=viewable_ids
-                    ).first()
-                except (ValidationError, ValueError):
-                    # A hand-edited id would otherwise abort the whole file.
-                    results.add_error(
-                        Error(
-                            record=record, error=f"Invalid internal_id '{internal_id}'"
-                        )
-                    )
-                    if self.on_conflict == ConflictMode.STOP:
-                        results.stopped = True
-                        break
-                    continue
-            if existing is None:
-                try:
-                    existing = self.find_existing(record_data)
-                except FolderScopeError as e:
-                    results.add_error(Error(record=record, error=str(e)))
-                    if self.on_conflict == ConflictMode.STOP:
-                        results.stopped = True
-                        break
-                    continue
-
-            if existing:
-                match self.on_conflict:
-                    case ConflictMode.SKIP:
-                        results.add_skipped()
-                        continue
-                    case ConflictMode.STOP:
-                        results.add_error(
-                            Error(record=record, error="Record already exists")
-                        )
-                        results.stopped = True
-                        break
-                    case ConflictMode.UPDATE:
-                        update_data = self._build_update_data(record, record_data)
-                        error = self._write_record(update_data, instance=existing)
-                        if error:
-                            results.add_error(Error(record=record, error=error))
+        for row_number, record in enumerate(records, start=2):
+            # Row 1 is the header, so the first record is spreadsheet row 2.
+            errors_before = len(results.errors)
+            warnings_before = len(results.warnings)
+            try:
+                with transaction.atomic():
+                    record_data, error = self.prepare_create(record, context)
+                    if error is not None:
+                        if error.is_warning:
+                            results.warnings.append(error)
                         else:
-                            results.add_updated()
-                        continue
+                            results.add_error(error)
+                            if self.on_conflict == ConflictMode.STOP:
+                                results.stopped = True
+                                break
+                            continue
 
-            error = self._write_record(record_data)
-            if error:
-                results.add_error(Error(record=record, error=error))
+                    existing = None
+                    internal_id = record.get("internal_id")
+                    if internal_id:
+                        try:
+                            existing = model_class.objects.filter(
+                                pk=internal_id, id__in=viewable_ids
+                            ).first()
+                        except (ValidationError, ValueError):
+                            # A hand-edited id would otherwise abort the whole file.
+                            results.add_error(
+                                Error(
+                                    record=record, error=f"Invalid internal_id '{internal_id}'"
+                                )
+                            )
+                            if self.on_conflict == ConflictMode.STOP:
+                                results.stopped = True
+                                break
+                            continue
+                    if existing is None:
+                        try:
+                            existing = self.find_existing(record_data)
+                        except FolderScopeError as e:
+                            results.add_error(Error(record=record, error=str(e)))
+                            if self.on_conflict == ConflictMode.STOP:
+                                results.stopped = True
+                                break
+                            continue
+
+                    if existing:
+                        match self.on_conflict:
+                            case ConflictMode.SKIP:
+                                results.add_skipped()
+                                continue
+                            case ConflictMode.STOP:
+                                results.add_error(
+                                    Error(record=record, error="Record already exists")
+                                )
+                                results.stopped = True
+                                break
+                            case ConflictMode.UPDATE:
+                                update_data = self._build_update_data(record, record_data)
+                                error = self._write_record(update_data, instance=existing)
+                                if error:
+                                    results.add_error(Error(record=record, error=error))
+                                else:
+                                    results.add_updated()
+                                continue
+
+                    error = self._write_record(record_data)
+                    if error:
+                        results.add_error(Error(record=record, error=error))
+                        if self.on_conflict == ConflictMode.STOP:
+                            results.stopped = True
+                            break
+                    else:
+                        results.add_created()
+            except Exception as e:
+                logger.exception(
+                    "Unexpected error importing a row", row=row_number, exc_info=e
+                )
+                results.add_error(
+                    Error(record=record, error=describe_unexpected_error(e))
+                )
                 if self.on_conflict == ConflictMode.STOP:
                     results.stopped = True
-                    break
-            else:
-                results.add_created()
+            finally:
+                # Tell the user which row each of this row's messages is about.
+                for issues, start in (
+                    (results.errors, errors_before),
+                    (results.warnings, warnings_before),
+                ):
+                    for i in range(start, len(issues)):
+                        if issues[i].row is None:
+                            issues[i] = replace(issues[i], row=row_number)
+            if results.stopped:
+                break
 
         for key, names in self.side_effects.items():
             if names:
@@ -1325,9 +1371,19 @@ class AssetRecordConsumer(RecordConsumer[list]):
         return AssetClass.path_index()
 
     @cached_property
+    def supports_lifecycle_stage(self) -> bool:
+        # Assets here have no lifecycle stage; the column is then ignored.
+        field_path = getattr(Terminology.FieldPath, "ASSET_LIFECYCLE_STAGE", None)
+        return field_path is not None and any(
+            f.name == "lifecycle_stage" for f in Asset._meta.get_fields()
+        )
+
+    @cached_property
     def lifecycle_stage_index(self) -> dict:
         # Keyed so "phasing_out" (as exported) and "Phasing out" both match.
         index = {}
+        if not self.supports_lifecycle_stage:
+            return index
         for pk, name in Terminology.objects.filter(
             field_path=Terminology.FieldPath.ASSET_LIFECYCLE_STAGE,
             is_visible=True,
@@ -1422,7 +1478,7 @@ class AssetRecordConsumer(RecordConsumer[list]):
                 parse_warning_msgs.append(f"Unknown asset_class: '{raw_asset_class}'")
 
         raw_stage = record.get("lifecycle_stage") or record.get("lifecycle")
-        if raw_stage:
+        if raw_stage and self.supports_lifecycle_stage:
             stages = self.lifecycle_stage_index.get(_normalize_key(raw_stage), {})
             if raw_stage in stages:
                 data["lifecycle_stage"] = stages[raw_stage]
@@ -5004,7 +5060,10 @@ class LoadFileView(APIView):
         except Exception as e:
             logger.error(f"Error parsing {file_type} file", exc_info=e)
             return Response(
-                {"error": file_type.get_error()},
+                {
+                    "error": file_type.get_error(),
+                    "message": describe_unexpected_error(e),
+                },
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
