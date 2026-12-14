@@ -166,7 +166,9 @@ def library_names(context) -> list[str]:
     items = context.get("library") if isinstance(context, dict) else None
     names = []
     for item in items if isinstance(items, list) else []:
-        head = str(item or "").split(" — ", 1)[0]
+        # "Kind: name — text", or with retrieval "Kind: name" then passages on
+        # the next lines: the name ends at either.
+        head = str(item or "").split("\n", 1)[0].split(" — ", 1)[0]
         name = head.split(": ", 1)[1] if ": " in head else head
         if name.strip():
             names.append(name.strip())
@@ -265,7 +267,13 @@ MAX_LIBRARY_ITEM_CHARS = 4000
 MAX_LIBRARY_CHARS = 40000
 
 
-def _clip_library(values) -> list[str]:
+# With retrieval, a long source arrives as its relevant passages (up to
+# rag.PER_SOURCE_BUDGET) and the passages of all sources fill rag.LIBRARY_BUDGET.
+RETRIEVED_ITEM_CHARS = 8000
+RETRIEVED_LIBRARY_CHARS = 48000
+
+
+def _clip_library(values, item_chars=MAX_LIBRARY_ITEM_CHARS, total_chars=MAX_LIBRARY_CHARS) -> list[str]:
     """Library items keep their content (a record's fields, a file's text), up
     to a per-item and a total budget: a 500-character cut left the assistant
     with little more than titles."""
@@ -273,10 +281,10 @@ def _clip_library(values) -> list[str]:
         return []
     out, total = [], 0
     for value in values[:MAX_LIST_ITEMS]:
-        item = _clip(value, MAX_LIBRARY_ITEM_CHARS)
+        item = _clip(value, item_chars)
         if not item:
             continue
-        item = item[: max(0, MAX_LIBRARY_CHARS - total)]
+        item = item[: max(0, total_chars - total)]
         if not item:
             break
         out.append(item)
@@ -316,8 +324,20 @@ def build_context(context: dict) -> str:
     if earlier := _clip(context.get("earlier_session"), MAX_SUMMARY_CHARS):
         lines.append("What an earlier session on this document established:")
         lines.append(earlier)
-    if library := _clip_library(context.get("library")):
+    retrieved = bool(context.get("retrieved"))
+    if library := _clip_library(
+        context.get("library"),
+        RETRIEVED_ITEM_CHARS if retrieved else MAX_LIBRARY_ITEM_CHARS,
+        RETRIEVED_LIBRARY_CHARS if retrieved else MAX_LIBRARY_CHARS,
+    ):
         lines.append("Platform records available as sources:")
+        if retrieved:
+            lines.append(
+                "(A long source is given as its passages relevant to this request, "
+                "marked \"Relevant passages\"; [page N] is the page they come from. "
+                "Its other parts were not sent: if a fact you need is not in them, "
+                "say which source to check rather than saying it is missing.)"
+            )
         lines.extend(f"- {item}" for item in library)
     outline = context.get("outline")
     if isinstance(outline, list) and outline:
@@ -794,7 +814,10 @@ def draft(context, sections, locale="en", style="", words=800) -> str:
 # --------------------------------------------------------------------------- #
 
 MAX_UPLOAD_BYTES = 15 * 1024 * 1024
-MAX_INDEX_CHARS = 60000
+MAX_INDEX_CHARS = 300000
+# What one insert or "Add source" request sends of its source (retrieval sends
+# the relevant passages of a longer one).
+MAX_INSERT_SOURCE_CHARS = 60000
 TEXT_EXTENSIONS = (".txt", ".md", ".markdown", ".csv", ".json", ".xml", ".yaml", ".yml")
 
 
@@ -945,7 +968,7 @@ def insert_request(source, fmt, section, context, locale="en") -> dict:
         raise AssistInputError("Unknown insert format.")
     language = _language(locale)
     source = source if isinstance(source, dict) else {}
-    text = _clip(source.get("text"), MAX_INDEX_CHARS).strip()
+    text = _clip(source.get("text"), MAX_INSERT_SOURCE_CHARS).strip()
     name = _clip(source.get("name"), 300).strip()
     if not text and not name:
         raise AssistInputError("The source has no content to insert.")
@@ -954,7 +977,7 @@ def insert_request(source, fmt, section, context, locale="en") -> dict:
         f"SOURCE ({_clip(source.get('kind'), 50) or 'file'}: {name}):\n{text or '(only its name is known)'}",
         "DOCUMENT CONTEXT:\n" + build_context({**(context or {}), "draft": "", "library": [], "section_text": ""}),
     ]
-    current = _clip((context or {}).get("section_text"), MAX_INDEX_CHARS).strip()
+    current = _clip((context or {}).get("section_text"), MAX_INSERT_SOURCE_CHARS).strip()
     if fmt == "section" and current:
         parts.insert(1, f"CURRENT SECTION TEXT:\n{current}")
     return {

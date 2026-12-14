@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onMount, tick } from 'svelte';
+	import { onMount, tick, untrack } from 'svelte';
 	import { settlePending, countPending } from '$lib/utils/suggestionMarkdown';
 	import { afterNavigate, replaceState } from '$app/navigation';
 	import { goto } from '$app/navigation';
@@ -64,6 +64,7 @@
 		type ChecklistItem,
 		type DraftLocale,
 		type DraftRequirement,
+		type IndexedUpload,
 		type Length,
 		type LibraryItem,
 		type Tone,
@@ -93,17 +94,21 @@
 	type CoverageStatus = 'off' | 'loading' | 'ai' | 'failed';
 	// Starts as 'loading' when AI will be asked, so the page never flashes the
 	// basic list first.
-	// Stored checklists come with the page: complete, they show at once.
-	const preloaded: ChecklistItem[] | null =
-		data.storedChecklist &&
-		!data.storedChecklist.missing.length &&
-		data.storedChecklist.items.length
-			? data.storedChecklist.items.map((i) => ({
+	// Stored checklists come with the page, in both languages: complete, they
+	// show at once, in the language of the draft.
+	function storedIn(locale: DraftLocale): ChecklistItem[] | null {
+		const stored = data.storedChecklist?.[locale];
+		return stored && !stored.missing.length && stored.items.length
+			? stored.items.map((i) => ({
 					text: String(i.text),
 					refId: String(i.refId),
 					source: i.source ? String(i.source) : undefined
 				}))
 			: null;
+	}
+	const openLocale: DraftLocale =
+		((data.draftState ?? {}) as { activeLocale?: DraftLocale }).activeLocale ?? primaryLocale;
+	const preloaded: ChecklistItem[] | null = storedIn(openLocale);
 	let coverageStatus: CoverageStatus = $state(
 		(data.blueprint?.panels.find((p) => p.kind === 'coverage_checklist')?.generator ?? 'ai') ===
 			'ai' &&
@@ -115,6 +120,11 @@
 			: 'off'
 	);
 	let aiChecklist: ChecklistItem[] | null = $state(preloaded);
+	// The language the checklist was written in: it must be the draft's, since
+	// coverage is found by matching its words in the draft.
+	let checklistLocale: DraftLocale = $state(openLocale);
+	// The language last asked for, so a failed request is not repeated in a loop.
+	let checklistAsked: DraftLocale | '' = '';
 	let coverageError = $state('');
 	// True only while the AI writes a checklist no requirement has stored yet.
 	let coverageWriting = $state(false);
@@ -139,13 +149,23 @@
 		}
 		coverageStatus = 'loading';
 		coverageError = '';
+		const locale = activeLocale;
+		checklistAsked = locale;
+		// Stored in that language too: no need to ask.
+		const stored = storedIn(locale);
+		if (stored && stored.length >= (aiChecklist?.length ?? 0)) {
+			aiChecklist = stored;
+			checklistLocale = locale;
+			coverageStatus = 'ai';
+			return;
+		}
 		const ask = async (storedOnly: boolean) => {
 			const res = await fetch('/documents/new-evidence/coverage', {
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json' },
 				body: JSON.stringify({
 					requirement_assessments: selectedReqs.map((r) => r.id),
-					locale: primaryLocale,
+					locale,
 					stored_only: storedOnly
 				})
 			});
@@ -167,6 +187,7 @@
 			if (!res.ok) throw new Error(body.error ?? body.message ?? `HTTP ${res.status}`);
 			if (!items.length) throw new Error(m.evdCoverageEmpty());
 			aiChecklist = items;
+			checklistLocale = locale;
 			coverageStatus = 'ai';
 		} catch (e) {
 			coverageError = (e as Error).message;
@@ -190,8 +211,9 @@
 	}
 
 	onMount(() => {
-		// Already there when every requirement had its checklist stored.
-		if (!preloaded) loadAiChecklist();
+		// Already there when every requirement had its checklist stored, in the
+		// language of the page; a draft in the other language needs its own.
+		if (!preloaded || checklistLocale !== activeLocale) loadAiChecklist();
 	});
 
 	// --- Reopening a draft ---------------------------------------------------
@@ -363,9 +385,48 @@
 				text: item.kind === 'upload' || item.kind === 'guidance' ? (item.text ?? '') : '',
 				pages: item.pages ?? 0,
 				status: 'ready',
-				always_on: !!item.alwaysOn
+				always_on: !!item.alwaysOn,
+				file: item.file ?? null
 			}));
 	}
+
+	/** The File Search index of each upload, as the server last reported it. */
+	function applyFileStatus(
+		sources: { key?: string; file?: string | null; file_status?: string | null }[]
+	) {
+		const byKey = new Map(sources.filter((s) => s.key).map((s) => [s.key, s]));
+		let changed = false;
+		const next = library.map((item) => {
+			const s = byKey.get(item.key);
+			if (!s?.file || item.kind !== 'upload') return item;
+			const fileStatus = (s.file_status ?? undefined) as LibraryItem['fileStatus'];
+			if (s.file === item.file && fileStatus === item.fileStatus) return item;
+			changed = true;
+			return { ...item, file: s.file, fileStatus };
+		});
+		if (changed) library = next;
+	}
+
+	// While a file is being indexed in File Search, ask for its status.
+	const filesIndexing = $derived(
+		library.some(
+			(i) => i.kind === 'upload' && (i.fileStatus === 'pending' || i.fileStatus === 'uploading')
+		)
+	);
+	$effect(() => {
+		if (!filesIndexing) return;
+		const timer = setInterval(async () => {
+			try {
+				const res = await fetch(
+					`/documents/new-evidence/library?draft=${encodeURIComponent(draftId)}`
+				);
+				if (res.ok) applyFileStatus((await res.json())?.sources ?? []);
+			} catch {
+				// The next tick tries again.
+			}
+		}, 5000);
+		return () => clearInterval(timer);
+	});
 
 	let savedLibrary = '';
 	let libraryTimer: ReturnType<typeof setTimeout> | undefined;
@@ -384,8 +445,10 @@
 					headers: { 'Content-Type': 'application/json' },
 					body: JSON.stringify({ draft: draftId, folder: folderId, sources: JSON.parse(sources) })
 				});
-				if (res.ok) savedLibrary = sources;
-				else notify(m.evdLibraryNotSaved(), 'error');
+				if (res.ok) {
+					savedLibrary = sources;
+					applyFileStatus((await res.json().catch(() => ({})))?.sources ?? []);
+				} else notify(m.evdLibraryNotSaved(), 'error');
 			} catch {
 				notify(m.evdLibraryNotSaved(), 'error');
 			}
@@ -440,6 +503,16 @@
 		en: saved.drafts?.en ?? ''
 	});
 	let activeLocale: DraftLocale = $state(saved.activeLocale ?? primaryLocale);
+	// Switching the draft's language: its checklist in that language.
+	$effect(() => {
+		if (
+			aiChecklist &&
+			activeLocale !== checklistLocale &&
+			activeLocale !== checklistAsked &&
+			coverageStatus !== 'loading'
+		)
+			untrack(() => loadAiChecklist());
+	});
 
 	// --- Language versions -----------------------------------------------------
 	// Arabic and English are separate versions of one document. A version made by
@@ -580,10 +653,22 @@
 				else patchItem({ status: 'indexing', progress: 0, error: undefined });
 				editorLoading = m.evdSourceReading({ name: file.name });
 				try {
-					const { text, pages } = await indexFile(file, (percent) =>
+					const {
+						text,
+						pages,
+						file: fileId,
+						fileStatus
+					} = await indexFile(file, (percent) =>
 						patchItem({ progress: percent >= 100 ? undefined : percent })
 					);
-					patchItem({ text, pages, status: 'ready', progress: undefined });
+					patchItem({
+						text,
+						pages,
+						file: fileId,
+						fileStatus,
+						status: 'ready',
+						progress: undefined
+					});
 				} catch (err) {
 					patchItem({ status: 'failed', progress: undefined, error: (err as Error).message });
 					throw err;
@@ -624,7 +709,7 @@
 			format: 'section',
 			locale: activeLocale,
 			section: title,
-			source: { kind: item.kind, name: displayName(item), text },
+			source: { key: item.key, kind: item.kind, name: displayName(item), text },
 			context: { ...assistantContext(), draft: '', section_text: current }
 		});
 		const written = String(body.markdown ?? '').trim();
@@ -1652,10 +1737,7 @@
 
 	/** Upload and index a file. XMLHttpRequest, not fetch, so the upload's
 	 * progress can be shown; 100 means sent and now being indexed. */
-	function indexFile(
-		file: File,
-		onProgress?: (percent: number) => void
-	): Promise<{ text: string; pages: number }> {
+	function indexFile(file: File, onProgress?: (percent: number) => void): Promise<IndexedUpload> {
 		const form = new FormData();
 		form.set('folder', folderId);
 		form.set('file', file);
@@ -1670,7 +1752,12 @@
 			xhr.onload = () => {
 				const body = (xhr.response ?? {}) as Record<string, unknown>;
 				if (xhr.status >= 200 && xhr.status < 300) {
-					resolve({ text: String(body.text ?? ''), pages: Number(body.pages ?? 0) });
+					resolve({
+						text: String(body.text ?? ''),
+						pages: Number(body.pages ?? 0),
+						file: body.file ? String(body.file) : undefined,
+						fileStatus: (body.file_status as IndexedUpload['fileStatus']) ?? undefined
+					});
 				} else {
 					reject(new Error(String(body.error ?? body.folder ?? m.evdIndexFailed())));
 				}
@@ -1691,7 +1778,7 @@
 				format,
 				locale: activeLocale,
 				section: section?.title ?? '',
-				source: { kind: item.kind, name: displayName(item), text: item.text ?? '' },
+				source: { key: item.key, kind: item.kind, name: displayName(item), text: item.text ?? '' },
 				context: { ...assistantContext(), draft: '' }
 			});
 			let markdown = String(body.markdown ?? '');
@@ -1843,6 +1930,10 @@
 				(i) =>
 					`${kindLabel(i.kind)}: ${displayName(i)}${i.text ? ` — ${i.text.slice(0, 4000)}` : ''}`
 			),
+			// For retrieval: the server finds each item's indexed text by its key
+			// in this draft's saved library and sends its relevant passages.
+			workspace: draftId,
+			library_keys: scopedLibrary.map((i) => i.key),
 			earlier_session: sessionSummary,
 			// Before a draft, the outline is what the assistant works on.
 			outline: proposed?.map((s) => ({ title: s.title, purpose: s.purpose })) ?? [],
@@ -1941,7 +2032,12 @@
 					action,
 					style: options.style ?? '',
 					instruction: options.instruction ?? '',
-					context: { title: name, library: chosenItems.map(libraryLine) }
+					context: {
+						title: name,
+						library: chosenItems.map(libraryLine),
+						workspace: draftId,
+						library_keys: chosenItems.map((i) => i.key)
+					}
 				})
 			});
 			const body = await res.json().catch(() => ({}));

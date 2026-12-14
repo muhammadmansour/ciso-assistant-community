@@ -60,7 +60,7 @@
 
 <script lang="ts">
 	import { m } from '$paraglide/messages';
-	import type { LibraryItem } from '$lib/utils/evidenceDraft';
+	import type { IndexedUpload, LibraryItem } from '$lib/utils/evidenceDraft';
 	import MuhkamPicker from './MuhkamPicker.svelte';
 	import { displayName, kindLabel } from './libraryLabels';
 
@@ -73,10 +73,7 @@
 		/** Called after an item is removed, so the page can take it out of the draft. */
 		onRemove?: (item: LibraryItem) => void;
 		/** Extracts an upload's text on the server; without it only text files are read. */
-		indexFile?: (
-			file: File,
-			onProgress?: (percent: number) => void
-		) => Promise<{ text: string; pages: number }>;
+		indexFile?: (file: File, onProgress?: (percent: number) => void) => Promise<IndexedUpload>;
 		/** "Insert into section N as": the section the draft's cursor is in, if any. */
 		currentSection?: () => { number: number; title: string } | null;
 		/** Present once there is a draft to insert into. */
@@ -184,11 +181,23 @@
 				if (readable && !indexFile) {
 					patch(key, { text: (await file.text()).slice(0, MAX_UPLOAD_TEXT), status: 'ready' });
 				} else if (indexFile) {
-					const { text, pages } = await indexFile(file, (percent) =>
+					const {
+						text,
+						pages,
+						file: fileId,
+						fileStatus
+					} = await indexFile(file, (percent) =>
 						// Sent: the server is now extracting the text.
 						patch(key, { progress: percent >= 100 ? undefined : percent })
 					);
-					patch(key, { text, pages, status: 'ready', progress: undefined });
+					patch(key, {
+						text,
+						pages,
+						file: fileId,
+						fileStatus,
+						status: 'ready',
+						progress: undefined
+					});
 				} else {
 					patch(key, { status: 'failed', error: m.evdIndexUnsupported() });
 				}
@@ -344,6 +353,25 @@
 											? m.evdIndexedPages({ count: item.pages })
 											: m.evdIndexed()}</span
 									>
+									{#if item.fileStatus === 'pending' || item.fileStatus === 'uploading'}
+										<span
+											class="inline-flex items-center gap-1 text-[#3A2DB0]"
+											data-testid="library-search-indexing"
+											><i class="fa-solid fa-spinner fa-spin text-[9px]"
+											></i>{m.evdSearchIndexing()}</span
+										>
+									{:else if item.fileStatus === 'indexed'}
+										<span
+											class="inline-flex items-center gap-1 rounded-full bg-[#E8F7EE] px-1.5 py-px text-[10px] font-medium text-[#1B7F45]"
+											data-testid="library-search-indexed"
+											><i class="fa-solid fa-magnifying-glass text-[8px]"
+											></i>{m.evdSearchIndexed()}</span
+										>
+									{:else if item.fileStatus === 'failed'}
+										<span class="text-amber-700" data-testid="library-search-failed"
+											>{m.evdSearchFailed()}</span
+										>
+									{/if}
 								{/if}
 							{:else}
 								<span>{kindLabel(item.kind)}</span>
@@ -390,6 +418,15 @@
 						</button>
 					{/if}
 				</div>
+				{#if item.status !== 'indexing' && (item.fileStatus === 'pending' || item.fileStatus === 'uploading')}
+					<div
+						class="relative mt-2 h-1 w-full overflow-hidden rounded-full bg-[#E6E8FB]"
+						role="progressbar"
+						aria-label={m.evdSearchIndexing()}
+					>
+						<div class="lib-indeterminate absolute inset-y-0 w-1/3 rounded-full bg-[#4F3BD8]"></div>
+					</div>
+				{/if}
 				{#if item.status === 'indexing'}
 					<div
 						class="relative mt-2 h-1 w-full overflow-hidden rounded-full bg-[#E6E8FB]"

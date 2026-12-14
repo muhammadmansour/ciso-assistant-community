@@ -782,6 +782,14 @@ class DocumentSource(AbstractBaseModel):
     pages = models.PositiveIntegerField(default=0)
     status = models.CharField(max_length=10, choices=Status.choices, default=Status.READY)
     always_on = models.BooleanField(default=False)
+    # An upload's file indexed in Gemini File Search (retrieval while drafting).
+    file = models.ForeignKey(
+        "LibraryFile",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+    )
     order = models.PositiveIntegerField(default=0)
     added_by = models.ForeignKey(
         User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
@@ -969,3 +977,61 @@ auditlog.register(
     exclude_fields=common_exclude
     + ["content", "file", "pdf_snapshot", "editing_user", "editing_since"],
 )
+
+
+
+class LibraryFile(AbstractBaseModel):
+    """A file uploaded to a draft's library, indexed in the Gemini File Search
+    store the way an evidence revision is (``core.FileSearchTable``), so the
+    drafting assistant retrieves its relevant passages instead of reading the
+    start of its text.
+
+    One row per uploader and file content: uploading the same file again finds
+    the same index. Library rows point here (``DocumentSource.file``).
+    """
+
+    class UploadStatus(models.TextChoices):
+        PENDING = "pending", _("Pending")
+        UPLOADING = "uploading", _("Uploading")
+        INDEXED = "indexed", _("Indexed")
+        FAILED = "failed", _("Failed")
+
+    file_hash = models.CharField(max_length=64)
+    file_name = models.CharField(max_length=300)
+    uploaded_by = models.ForeignKey(
+        User, on_delete=models.CASCADE, related_name="+"
+    )
+    folder = models.ForeignKey(
+        Folder, on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
+    )
+    # Where the upload waits for the background task; emptied once indexed.
+    stored_path = models.CharField(max_length=500, blank=True)
+    upload_status = models.CharField(
+        max_length=10, choices=UploadStatus.choices, default=UploadStatus.PENDING
+    )
+    gemini_document_id = models.CharField(max_length=500, blank=True)
+    # A large PDF is uploaded in page-range chunks: every chunk's document.
+    gemini_document_ids = models.JSONField(default=list, blank=True)
+    gemini_store_id = models.CharField(max_length=500, blank=True)
+    chunk_count = models.PositiveIntegerField(default=0)
+    error_message = models.CharField(max_length=500, blank=True)
+    fields_to_check = []
+
+    class Meta:
+        verbose_name = _("Library file")
+        verbose_name_plural = _("Library files")
+        indexes = [models.Index(fields=["uploaded_by", "file_hash"])]
+
+    def __str__(self):
+        return self.file_name
+
+    def is_indexed(self) -> bool:
+        return self.upload_status == self.UploadStatus.INDEXED and bool(
+            self.gemini_document_id
+        )
+
+    def all_document_ids(self) -> list[str]:
+        ids = [d for d in (self.gemini_document_ids or []) if d]
+        if self.gemini_document_id and self.gemini_document_id not in ids:
+            ids.insert(0, self.gemini_document_id)
+        return ids

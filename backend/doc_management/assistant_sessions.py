@@ -20,7 +20,7 @@ MAX_MESSAGES_PER_CALL = 20
 MAX_CONTENT_CHARS = 60000
 MAX_STEPS = 20
 MAX_SOURCES = 60
-MAX_SOURCE_TEXT = 60000
+MAX_SOURCE_TEXT = 300000
 
 
 class SessionInputError(ValueError):
@@ -233,12 +233,56 @@ def source_payload(source: DocumentSource) -> dict:
         "pages": source.pages,
         "status": source.status,
         "always_on": source.always_on,
+        "file": str(source.file_id) if source.file_id else None,
+        "file_status": source.file.upload_status if source.file_id else None,
     }
+
+
+def _allowed_files(raw_sources, user, **owner) -> set:
+    """The File Search library files these rows may point at: the user's own
+    uploads, and those the library already pointed at."""
+    from .models import LibraryFile
+
+    wanted = {_uuid(r.get("file")) for r in raw_sources if isinstance(r, dict)} - {None}
+    if not wanted:
+        return set()
+    allowed = set(
+        LibraryFile.objects.filter(id__in=wanted, uploaded_by_id=getattr(user, "id", None))
+        .values_list("id", flat=True)
+    )
+    allowed |= set(
+        DocumentSource.objects.filter(file_id__in=wanted, **owner).values_list(
+            "file_id", flat=True
+        )
+    )
+    return allowed
+
+
+def _file_for_text(raw, user, kind):
+    """An upload sent without its file id: the index made from its text, if
+    the user has one (so the link outlives a save from an older page)."""
+    from .library_files import text_hash
+    from .models import LibraryFile
+
+    text = str(raw.get("text") or "")
+    if kind != "upload" or not text or not getattr(user, "is_authenticated", False):
+        return None
+    return (
+        LibraryFile.objects.filter(
+            uploaded_by=user,
+            file_hash=text_hash(readable_text(text)[:MAX_SOURCE_TEXT]),
+        )
+        .order_by("-created_at")
+        .values_list("id", flat=True)
+        .first()
+    )
 
 
 def _source_rows(raw_sources, user, **owner) -> list[DocumentSource]:
     if not isinstance(raw_sources, list):
         raise SessionInputError("sources must be a list.")
+    owner_filter = {k: v for k, v in owner.items() if v is not None}
+    allowed_files = _allowed_files(raw_sources[:MAX_SOURCES], user, **owner_filter)
     rows, seen = [], set()
     for order, raw in enumerate(raw_sources[:MAX_SOURCES], start=1):
         if not isinstance(raw, dict):
@@ -267,6 +311,9 @@ def _source_rows(raw_sources, user, **owner) -> list[DocumentSource]:
                 if status in DocumentSource.Status.values
                 else DocumentSource.Status.READY,
                 always_on=bool(raw.get("always_on")),
+                file_id=_uuid(raw.get("file"))
+                if _uuid(raw.get("file")) in allowed_files
+                else _file_for_text(raw, user, kind),
                 order=order,
                 added_by=user if getattr(user, "is_authenticated", False) else None,
             )
@@ -322,7 +369,7 @@ def replace_workspace_library(workspace, user, raw_sources) -> list[DocumentSour
         if not workspace.library_saved:
             workspace.library_saved = True
             workspace.save(update_fields=["library_saved", "updated_at"])
-    return list(workspace.sources.all())
+    return list(workspace.sources.select_related("file"))
 
 
 def library_payload(workspace) -> dict:
@@ -330,7 +377,7 @@ def library_payload(workspace) -> dict:
         return {"library_saved": False, "sources": []}
     return {
         "library_saved": workspace.library_saved,
-        "sources": [source_payload(s) for s in workspace.sources.all()],
+        "sources": [source_payload(s) for s in workspace.sources.select_related("file")],
     }
 
 

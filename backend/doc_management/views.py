@@ -779,11 +779,18 @@ class DocumentContainerViewSet(PublishedReadMixin, BaseModelViewSet):
                 status=status.HTTP_403_FORBIDDEN,
             )
 
+        from . import rag
+
         mode = request.data.get("mode")
+        context = request.data.get("context")
         try:
             if mode == "chat":
+                messages = request.data.get("messages")
                 answer = assist_lib.chat(
-                    request.data.get("messages"), request.data.get("context")
+                    messages,
+                    rag.augment_context(
+                        context, request.user, rag.chat_queries(messages, context)
+                    ),
                 )
                 body = {"reply": answer["reply"], "sources": answer.get("sources", [])}
                 if answer["draft"]:
@@ -798,39 +805,68 @@ class DocumentContainerViewSet(PublishedReadMixin, BaseModelViewSet):
                 return Response({"content": content})
             if mode == "outline":
                 sections = assist_lib.outline(
-                    request.data.get("context"),
+                    rag.augment_context(
+                        context, request.user, rag.requirement_queries(context)
+                    ),
                     template_sections=request.data.get("template_sections"),
                     locale=request.data.get("locale") or "en",
                 )
                 return Response({"sections": sections})
             if mode == "draft":
+                sections = request.data.get("sections")
                 content = assist_lib.draft(
-                    request.data.get("context"),
-                    request.data.get("sections"),
+                    rag.augment_context(
+                        context, request.user, rag.section_queries(sections, context)
+                    ),
+                    sections,
                     locale=request.data.get("locale") or "en",
                     style=request.data.get("style") or "",
                     words=request.data.get("words") or 800,
                 )
                 return Response({"content": content})
             if mode == "index":
-                return Response(assist_lib.index_file(request.FILES.get("file")))
+                from . import library_files
+
+                upload = request.FILES.get("file")
+                result = assist_lib.index_file(upload)
+                # The file is also indexed in Gemini File Search (like an
+                # evidence file), for retrieval while drafting.
+                indexed = library_files.register_upload(upload, request.user, folder)
+                return Response({**result, **library_files.payload(indexed)})
             if mode == "insert":
+                section = request.data.get("section") or ""
+                section_text = (
+                    str(context.get("section_text") or "")[:600]
+                    if isinstance(context, dict)
+                    else ""
+                )
                 return Response(
                     assist_lib.insert(
-                        request.data.get("source"),
+                        rag.augment_source(
+                            request.data.get("source"),
+                            context,
+                            request.user,
+                            f"{section} {section_text}".strip(),
+                        ),
                         request.data.get("format"),
-                        section=request.data.get("section") or "",
-                        context=request.data.get("context"),
+                        section=section,
+                        context=context,
                         locale=request.data.get("locale") or "en",
                     )
                 )
             if mode == "selection":
+                selection = request.data.get("selection")
+                instruction = request.data.get("instruction") or ""
                 markdown = assist_lib.selection(
-                    request.data.get("selection"),
+                    selection,
                     request.data.get("action"),
                     style=request.data.get("style") or "",
-                    instruction=request.data.get("instruction") or "",
-                    context=request.data.get("context"),
+                    instruction=instruction,
+                    context=rag.augment_context(
+                        context,
+                        request.user,
+                        [f"{instruction} {str(selection or '')[:1000]}".strip()],
+                    ),
                 )
                 return Response({"markdown": markdown})
             return Response(
@@ -900,6 +936,9 @@ class DocumentContainerViewSet(PublishedReadMixin, BaseModelViewSet):
             )
         except sessions_lib.SessionInputError as e:
             return Response({"error": str(e)}, status=status.HTTP_400_BAD_REQUEST)
+        from . import rag
+
+        rag.ensure_indexed(workspace, request.user)
         return Response(sessions_lib.library_payload(workspace))
 
     @action(
@@ -988,7 +1027,14 @@ class DocumentContainerViewSet(PublishedReadMixin, BaseModelViewSet):
                 role = "author"
                 result = reviews_lib.author_comment(note.get("quote"), note.get("text"))
             else:
-                result = reviews_lib.run_review(role, request.data.get("context"), locale)
+                from . import rag
+
+                context = request.data.get("context")
+                result = reviews_lib.run_review(
+                    role,
+                    rag.augment_context(context, request.user, rag.draft_queries(context)),
+                    locale,
+                )
         except (sessions_lib.SessionInputError, AssistInputError) as e:
             return Response({"error": str(e)}, status=status.HTTP_400_BAD_REQUEST)
         except NoLLMAvailable:

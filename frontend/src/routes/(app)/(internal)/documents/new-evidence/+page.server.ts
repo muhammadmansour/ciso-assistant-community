@@ -1,7 +1,6 @@
 import { redirect } from '@sveltejs/kit';
 import { BASE_API_URL } from '$lib/utils/constants';
 import { isFeatureFlagOn } from '$lib/feature-flags';
-import { getLocale } from '$paraglide/runtime';
 import type { BlueprintSectionDef, DraftRequirement, LibraryItem } from '$lib/utils/evidenceDraft';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -56,6 +55,8 @@ interface StoredSource {
 	pages: number;
 	status: 'indexing' | 'ready' | 'failed';
 	always_on: boolean;
+	file?: string | null;
+	file_status?: LibraryItem['fileStatus'] | null;
 }
 
 /** The draft's saved library, in its order: items the page also offers keep
@@ -84,11 +85,14 @@ function restoreLibrary(defaults: LibraryItem[], stored: StoredSource[]): Librar
 			pages: s.pages || undefined,
 			status: s.status,
 			alwaysOn: s.always_on || undefined,
-			href: s.kind === 'document' && s.object_id
-				? `/document-containers/${s.object_id}/document`
-				: path
-					? `/${path}/${s.object_id}`
-					: undefined
+			file: s.file ?? undefined,
+			fileStatus: s.file_status ?? undefined,
+			href:
+				s.kind === 'document' && s.object_id
+					? `/document-containers/${s.object_id}/document`
+					: path
+						? `/${path}/${s.object_id}`
+						: undefined
 		});
 	}
 	for (const item of defaults) if (item.alwaysOn && !seen.has(item.key)) out.push(item);
@@ -323,49 +327,61 @@ export const load: PageServerLoad = async ({ fetch, locals, url }) => {
 	// The stored "What this document should cover" items come with the page,
 	// so the checklist shows at once (the AI is asked later only for
 	// requirements that have none stored).
-	const storedChecklist = requirements.length
-		? fetch(`${BASE_API_URL}/document-containers/coverage/`, {
-				method: 'POST',
-				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({
-					requirement_assessments: requirements.map((r) => r.id),
-					locale: getLocale() === 'ar' ? 'ar' : 'en',
-					stored_only: true
+	// Both languages: the checklist must be in the draft's language (its words
+	// are matched in the draft), which may not be the page's.
+	type StoredChecklist = {
+		items: { refId: string; text: string; source?: string }[];
+		missing: string[];
+	} | null;
+	const checklistIn = (locale: 'ar' | 'en'): Promise<StoredChecklist> =>
+		requirements.length
+			? fetch(`${BASE_API_URL}/document-containers/coverage/`, {
+					method: 'POST',
+					headers: { 'Content-Type': 'application/json' },
+					body: JSON.stringify({
+						requirement_assessments: requirements.map((r) => r.id),
+						locale,
+						stored_only: true
+					})
 				})
-			})
-				.then((res) => (res.ok ? res.json() : null))
-				.catch(() => null)
-		: Promise.resolve(null);
+					.then((res) => (res.ok ? res.json() : null))
+					.catch(() => null)
+			: Promise.resolve(null);
+	const storedChecklist = Promise.all([checklistIn('ar'), checklistIn('en')]).then(([ar, en]) => ({
+		ar,
+		en
+	}));
 
-	const [templatesEn, templatesAr, assist, blueprints, savedLibrary, savedDraft, checklist] = await Promise.all([
-		getJson<any[]>(fetch, '/managed-documents/templates/?lang=en'),
-		getJson<any[]>(fetch, '/managed-documents/templates/?lang=ar'),
-		getJson<{ available: boolean }>(fetch, '/document-containers/assist/'),
-		// Every drafting config: evidence, then one per document type.
-		getJson<Blueprint[]>(fetch, '/document-containers/blueprints/'),
-		draftId
-			? getJson<{ library_saved: boolean; sources: StoredSource[] }>(
-					fetch,
-					`/document-containers/drafts/${draftId}/library/`
-				)
-			: Promise.resolve(null),
-		draftId
-			? getJson<{ state: Record<string, unknown>; session: SavedSession | null }>(
-					fetch,
-					`/document-containers/drafts/${draftId}/state/`
-				)
-			: Promise.resolve(null),
-		storedChecklist as Promise<{
-			items: { refId: string; text: string; source?: string }[];
-			missing: string[];
-		} | null>
-	]);
+	const [templatesEn, templatesAr, assist, blueprints, savedLibrary, savedDraft, checklist] =
+		await Promise.all([
+			getJson<any[]>(fetch, '/managed-documents/templates/?lang=en'),
+			getJson<any[]>(fetch, '/managed-documents/templates/?lang=ar'),
+			getJson<{ available: boolean }>(fetch, '/document-containers/assist/'),
+			// Every drafting config: evidence, then one per document type.
+			getJson<Blueprint[]>(fetch, '/document-containers/blueprints/'),
+			draftId
+				? getJson<{ library_saved: boolean; sources: StoredSource[] }>(
+						fetch,
+						`/document-containers/drafts/${draftId}/library/`
+					)
+				: Promise.resolve(null),
+			draftId
+				? getJson<{ state: Record<string, unknown>; session: SavedSession | null }>(
+						fetch,
+						`/document-containers/drafts/${draftId}/state/`
+					)
+				: Promise.resolve(null),
+			storedChecklist
+		]);
 
 	return {
 		requirements,
 		// The audit of the first requirement: the requirements menu lists its others.
 		audit: ras[0]?.compliance_assessment?.id
-			? { id: ras[0].compliance_assessment.id as string, name: nameOf(ras[0].compliance_assessment) }
+			? {
+					id: ras[0].compliance_assessment.id as string,
+					name: nameOf(ras[0].compliance_assessment)
+				}
 			: null,
 		appliedControls: acs.map((ac) => ({
 			id: ac.id,

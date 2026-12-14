@@ -70,6 +70,18 @@ export interface LibraryItem {
 	progress?: number;
 	error?: string;
 	pages?: number;
+	/** An upload's file indexed in Gemini File Search (like an evidence file),
+	 * so the assistant retrieves its relevant passages. */
+	file?: string;
+	fileStatus?: 'pending' | 'uploading' | 'indexed' | 'failed';
+}
+
+/** What the server returns for an upload: its text, and its File Search index. */
+export interface IndexedUpload {
+	text: string;
+	pages: number;
+	file?: string;
+	fileStatus?: LibraryItem['fileStatus'];
 }
 
 export type Tone = 'formal' | 'plain' | 'regulatory';
