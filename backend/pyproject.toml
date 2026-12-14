@@ -66,6 +66,7 @@ pre-commit = "3.7.1"
 
 [tool.poetry.scripts]
 grant-pm-permissions = "core.scripts.grant_pm_permissions:main"
+delete-pats = "core.scripts.delete_pats:main"
 
 [build-system]
 requires = ["poetry-core"]
