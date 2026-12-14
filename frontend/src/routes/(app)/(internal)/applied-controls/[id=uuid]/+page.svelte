@@ -25,6 +25,8 @@
 	let { data }: Props = $props();
 
 	let isAnalyzing = $state(false);
+	// The analysis reads this control's evidences: nothing to analyse without one.
+	const hasAnalysisEvidence = $derived(((data.data as any)?.evidences ?? []).length > 0);
 	let isRetrying = $state(false);
 	let retryAttempt = $state(1);
 	let retryMaxAttempts = $state(3);
@@ -176,24 +178,45 @@
 
 <DetailView {data} exclude={['reference_control', 'category', 'csf_function', 'priority', 'effort', 'control_impact', 'annual_cost_display', 'created_at', 'updated_at', 'ref_id', 'annotation', 'eta', 'expiry_date', 'link', 'progress_field', 'observation', 'security_exceptions', 'filtering_labels', 'sync_mappings']}>
 	{#snippet actions()}
-		<button
-			type="button"
-			class="btn bg-gradient-to-r from-[#005FA3] to-[#004d85] text-white hover:from-[#004d85] hover:to-[#003d6b] transition-all duration-200 shadow-md hover:shadow-lg disabled:opacity-50"
-			disabled={isAnalyzing}
-			title={m.startAiAnalysisOnAssociatedEvidences()}
-			onclick={() => runAiAnalysis()}
-		>
-			{#if isRetrying}
-				<i class="fa-solid fa-rotate-right fa-spin mr-2"></i>
-				<span>{m.retryingProgress({ attempt: retryAttempt, max: retryMaxAttempts })}</span>
-			{:else if isAnalyzing}
-				<i class="fa-solid fa-spinner fa-spin mr-2"></i>
-				<span>{m.analyzing()}</span>
-			{:else}
-				<i class="fa-solid fa-wand-magic-sparkles mr-2"></i>
-				<span>{m.startAiAnalysis()}</span>
+		<div class="flex items-center gap-2">
+			{#if !hasAnalysisEvidence}
+				<span class="relative group inline-flex" data-testid="run-ai-analysis-info">
+					<i
+						class="fa-solid fa-circle-info text-lg text-gray-400 hover:text-[#005FA3] focus:text-[#005FA3] cursor-help outline-none"
+						tabindex="0"
+						role="img"
+						aria-label={m.aiAnalysisControlNeedsEvidence()}
+						aria-describedby="run-ai-analysis-tip"
+					></i>
+					<span
+						id="run-ai-analysis-tip"
+						role="tooltip"
+						class="pointer-events-none absolute top-full mt-2 end-0 z-50 w-64 rounded-lg bg-gray-900 px-3 py-2 text-xs font-normal leading-snug text-white shadow-lg opacity-0 invisible transition-opacity group-hover:opacity-100 group-hover:visible group-focus-within:opacity-100 group-focus-within:visible"
+					>
+						{m.aiAnalysisControlNeedsEvidence()}
+					</span>
+				</span>
 			{/if}
-		</button>
+			<button
+				type="button"
+				class="btn bg-gradient-to-r from-[#005FA3] to-[#004d85] text-white hover:from-[#004d85] hover:to-[#003d6b] transition-all duration-200 shadow-md hover:shadow-lg disabled:opacity-50"
+				disabled={isAnalyzing || !hasAnalysisEvidence}
+				title={hasAnalysisEvidence ? m.startAiAnalysisOnAssociatedEvidences() : undefined}
+				data-testid="run-ai-analysis"
+				onclick={() => runAiAnalysis()}
+			>
+				{#if isRetrying}
+					<i class="fa-solid fa-rotate-right fa-spin mr-2"></i>
+					<span>{m.retryingProgress({ attempt: retryAttempt, max: retryMaxAttempts })}</span>
+				{:else if isAnalyzing}
+					<i class="fa-solid fa-spinner fa-spin mr-2"></i>
+					<span>{m.analyzing()}</span>
+				{:else}
+					<i class="fa-solid fa-wand-magic-sparkles mr-2"></i>
+					<span>{m.startAiAnalysis()}</span>
+				{/if}
+			</button>
+		</div>
 	{/snippet}
 	{#snippet relatedTableActions(urlModel: string)}
 		{#if urlModel === 'evidences'}

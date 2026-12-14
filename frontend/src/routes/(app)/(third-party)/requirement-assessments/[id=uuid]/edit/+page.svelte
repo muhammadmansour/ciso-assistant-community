@@ -420,6 +420,10 @@
 
 	// AI Analysis state
 	let isAnalyzing = $state(false);
+	// Evidence the analysis would read: attached to the requirement or to any of
+	// its applied controls (counted once). Empty controls don't matter as long
+	// as at least one evidence exists.
+	const hasAnalysisEvidence = $derived((data.gapContextEvidences ?? []).length > 0);
 	let aiAnalysisResult: any = $state(null);
 	let aiAnalysisError: string | null = $state(null);
 	let showAnalysisModal = $state(false);
@@ -1063,24 +1067,47 @@
 			<p class="text-sm text-gray-500">{data.requirementAssessment.name}</p>
 		</div>
 	</div>
-	<button
-		type="button"
-		class="btn bg-[#005FA3] text-white hover:bg-[#004d85] transition-all duration-200 shadow-md hover:shadow-lg disabled:opacity-50 rounded-lg px-5 py-2.5"
-		disabled={isAnalyzing || data.requirementAssessment.compliance_assessment.is_locked}
-		title="Run AI Analysis on Associated Evidences"
-		onclick={() => runAiAnalysis()}
-	>
-		{#if isRetrying}
-			<i class="fa-solid fa-rotate-right fa-spin mr-2"></i>
-			<span>Retrying ({retryAttempt}/{retryMaxAttempts})…</span>
-		{:else if isAnalyzing}
-			<i class="fa-solid fa-spinner fa-spin mr-2"></i>
-			<span>{m.analyzing()}</span>
-		{:else}
-			<i class="fa-solid fa-wand-magic-sparkles mr-2"></i>
-			<span>{m.runAiAnalysis()}</span>
+	<div class="flex items-center gap-2">
+		{#if !hasAnalysisEvidence}
+			<span class="relative group inline-flex" data-testid="run-ai-analysis-info">
+				<i
+					class="fa-solid fa-circle-info text-lg text-gray-400 hover:text-[#005FA3] focus:text-[#005FA3] cursor-help outline-none"
+					tabindex="0"
+					role="img"
+					aria-label={m.runAiAnalysisNeedsEvidence()}
+					aria-describedby="run-ai-analysis-tip"
+				></i>
+				<span
+					id="run-ai-analysis-tip"
+					role="tooltip"
+					class="pointer-events-none absolute top-full mt-2 end-0 z-50 w-64 rounded-lg bg-gray-900 px-3 py-2 text-xs font-normal leading-snug text-white shadow-lg opacity-0 invisible transition-opacity group-hover:opacity-100 group-hover:visible group-focus-within:opacity-100 group-focus-within:visible"
+				>
+					{m.runAiAnalysisNeedsEvidence()}
+				</span>
+			</span>
 		{/if}
-	</button>
+		<button
+			type="button"
+			class="btn bg-[#005FA3] text-white hover:bg-[#004d85] transition-all duration-200 shadow-md hover:shadow-lg disabled:opacity-50 rounded-lg px-5 py-2.5"
+			disabled={isAnalyzing ||
+				data.requirementAssessment.compliance_assessment.is_locked ||
+				!hasAnalysisEvidence}
+			title={hasAnalysisEvidence ? m.runAiAnalysisTitle() : undefined}
+			data-testid="run-ai-analysis"
+			onclick={() => runAiAnalysis()}
+		>
+			{#if isRetrying}
+				<i class="fa-solid fa-rotate-right fa-spin mr-2"></i>
+				<span>Retrying ({retryAttempt}/{retryMaxAttempts})…</span>
+			{:else if isAnalyzing}
+				<i class="fa-solid fa-spinner fa-spin mr-2"></i>
+				<span>{m.analyzing()}</span>
+			{:else}
+				<i class="fa-solid fa-wand-magic-sparkles mr-2"></i>
+				<span>{m.runAiAnalysis()}</span>
+			{/if}
+		</button>
+	</div>
 </div>
 
 {#if data.requirement?.implementation_groups?.length > 0}

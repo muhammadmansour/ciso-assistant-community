@@ -221,6 +221,38 @@ SETTINGS_MODULE = __import__(os.environ.get("DJANGO_SETTINGS_MODULE"))
 MODULE_PATHS = SETTINGS_MODULE.settings.MODULE_PATHS
 
 
+
+def _no_indexed_documents_response(evidences_status, enqueued_count):
+    """Answer an AI analysis that found no indexed evidence document.
+
+    Only says "indexing in progress" when an upload is actually queued or in
+    flight; otherwise there is nothing to analyse, and retrying cannot help.
+    """
+    in_progress = any(
+        s.get("status") in ("enqueued", "uploading") for s in evidences_status
+    )
+    if in_progress:
+        message = (
+            "Indexing in progress — please retry shortly. "
+            "The system has automatically queued any missing uploads; "
+            "no manual action is required."
+        )
+        code = status.HTTP_409_CONFLICT
+    else:
+        message = (
+            "No evidences to analyse. Please upload evidence with a file "
+            "to this requirement or its applied controls."
+        )
+        code = status.HTTP_400_BAD_REQUEST
+    return Response(
+        {
+            "message": message,
+            "retry_enqueued": enqueued_count,
+            "evidences": evidences_status,
+        },
+        status=code,
+    )
+
 class NullableChoiceFilter(df.MultipleChoiceFilter):
     """
     A filter that supports filtering for null values using '--' as a special value.
@@ -4263,18 +4295,7 @@ class AppliedControlViewSet(ExportMixin, BaseModelViewSet):
                     **state,
                 })
 
-            return Response(
-                {
-                    'message': (
-                        'Indexing in progress — please retry shortly. '
-                        'The system has automatically queued any missing uploads; '
-                        'no manual action is required.'
-                    ),
-                    'retry_enqueued': enqueued_count,
-                    'evidences': evidences_status,
-                },
-                status=status.HTTP_409_CONFLICT
-            )
+            return _no_indexed_documents_response(evidences_status, enqueued_count)
 
         # Gather requirements, questions, typical evidence
         questions = []
@@ -8588,18 +8609,7 @@ class EvidenceViewSet(BaseModelViewSet):
                     **state,
                 })
 
-            return Response(
-                {
-                    'message': (
-                        'Indexing in progress — please retry shortly. '
-                        'The system has automatically queued the upload; '
-                        'no manual action is required.'
-                    ),
-                    'retry_enqueued': enqueued_count,
-                    'evidences': evidences_status,
-                },
-                status=status.HTTP_409_CONFLICT,
-            )
+            return _no_indexed_documents_response(evidences_status, enqueued_count)
 
         from core.muraji_urls import MURAJI_ANALYSIS_API_URL
 
@@ -10944,18 +10954,7 @@ class RequirementAssessmentViewSet(BaseModelViewSet):
                     enqueued_count += 1
                 evidences_status.append(state)
 
-            return Response(
-                {
-                    'message': (
-                        'Indexing in progress — please retry shortly. '
-                        'The system has automatically queued any missing uploads; '
-                        'no manual action is required.'
-                    ),
-                    'retry_enqueued': enqueued_count,
-                    'evidences': evidences_status,
-                },
-                status=status.HTTP_409_CONFLICT
-            )
+            return _no_indexed_documents_response(evidences_status, enqueued_count)
 
         # 3. Extract questions from the requirement (skip excluded ones)
         questions = []
