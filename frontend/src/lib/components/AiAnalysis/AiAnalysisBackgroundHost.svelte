@@ -51,7 +51,7 @@
 		<div
 			class="ai-analysis-indicator__inner flex max-w-sm items-center gap-3 rounded-2xl bg-white py-3 ps-4 pe-2 shadow-xl {isLoading
 				? ''
-				: 'border border-[#005FA3]/20'}"
+				: 'border border-[#0077CC]/20'}"
 		>
 			<button
 				type="button"

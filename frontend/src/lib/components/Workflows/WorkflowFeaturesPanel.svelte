@@ -106,7 +106,7 @@
 				{safeTranslate('workflowTemplates')}
 			</h2>
 			<span
-				class="text-[11px] font-medium uppercase tracking-wide px-2 py-0.5 rounded-md bg-[#eef5fb] text-[#005FA3]"
+				class="text-[11px] font-medium uppercase tracking-wide px-2 py-0.5 rounded-md bg-[#eef5fb] text-[#0064B0]"
 			>
 				{templates.length}
 				{safeTranslate('templatesCount')}
@@ -124,14 +124,14 @@
 	>
 		<div class="flex items-center gap-3 px-5 py-3.5 border-b border-[#d6e4f5] bg-white/70">
 			<div
-				class="shrink-0 w-9 h-9 rounded-lg bg-[#005FA3] text-white flex items-center justify-center"
+				class="shrink-0 w-9 h-9 rounded-lg bg-[#0A1628] text-white flex items-center justify-center"
 			>
 				<i class="fa-solid fa-wand-magic-sparkles text-sm"></i>
 			</div>
 			<div class="min-w-0 grow">
 				<div class="flex items-center gap-2 flex-wrap">
 					<span
-						class="text-[10px] font-semibold uppercase tracking-wider text-[#005FA3] bg-[#eef5fb] px-1.5 py-0.5 rounded"
+						class="text-[10px] font-semibold uppercase tracking-wider text-[#0064B0] bg-[#eef5fb] px-1.5 py-0.5 rounded"
 					>
 						1
 					</span>
@@ -171,7 +171,7 @@
 						id="workflow-prompt"
 						name="prompt"
 						rows="4"
-						class="textarea w-full text-sm bg-white border-surface-200 focus:border-[#005FA3] min-h-[108px]"
+						class="textarea w-full text-sm bg-white border-surface-200 focus:border-[#0077CC] min-h-[108px]"
 						placeholder={safeTranslate('promptToTemplatePlaceholder')}
 						bind:value={promptText}
 						required
@@ -186,7 +186,7 @@
 						{#each EXAMPLE_PROMPT_KEYS as key}
 							<button
 								type="button"
-								class="text-left text-xs px-3 py-2 rounded-lg border border-[#d6e4f5] bg-white text-[#004d85] hover:border-[#005FA3]/50 hover:bg-[#eef5fb] transition-colors leading-snug"
+								class="text-left text-xs px-3 py-2 rounded-lg border border-[#d6e4f5] bg-white text-[#004F8C] hover:border-[#0077CC]/50 hover:bg-[#eef5fb] transition-colors leading-snug"
 								onclick={() => useExamplePrompt(key)}
 								disabled={suggesting}
 								data-testid="workflow-example-prompt"
@@ -218,7 +218,7 @@
 			<div class="flex flex-wrap items-center gap-3">
 				<button
 					type="submit"
-					class="btn bg-[#005FA3] text-white hover:bg-[#004d85] text-sm px-5"
+					class="btn bg-[#0A1628] text-white hover:bg-[#1a2740] text-sm px-5"
 					disabled={!promptText.trim() || !canAdd || suggesting || !aiAvailable}
 					data-testid="suggest-workflow-button"
 				>
@@ -270,8 +270,8 @@
 							type="button"
 							class="text-xs px-2.5 py-1 rounded-md border transition-colors {activeCategory ===
 							'all'
-								? 'bg-[#005FA3] text-white border-[#005FA3]'
-								: 'bg-white text-surface-600 border-surface-200 hover:border-[#005FA3]/40'}"
+								? 'bg-[#0A1628] text-white border-[#0077CC]'
+								: 'bg-white text-surface-600 border-surface-200 hover:border-[#0077CC]/40'}"
 							onclick={() => (activeCategory = 'all')}
 						>
 							{safeTranslate('workflowGalleryAllCategories')}
@@ -282,8 +282,8 @@
 								type="button"
 								class="text-xs px-2.5 py-1 rounded-md border capitalize transition-colors {activeCategory ===
 								category
-									? 'bg-[#005FA3] text-white border-[#005FA3]'
-									: 'bg-white text-surface-600 border-surface-200 hover:border-[#005FA3]/40'}"
+									? 'bg-[#0A1628] text-white border-[#0077CC]'
+									: 'bg-white text-surface-600 border-surface-200 hover:border-[#0077CC]/40'}"
 								onclick={() => (activeCategory = category)}
 							>
 								{formatCategory(category)}
@@ -330,12 +330,12 @@
 			<div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
 				{#each filteredTemplates as template (template.id)}
 					<article
-						class="group rounded-xl border border-surface-200 bg-white p-4 flex flex-col gap-3 hover:border-[#005FA3]/45 hover:shadow-sm transition-all"
+						class="group rounded-xl border border-surface-200 bg-white p-4 flex flex-col gap-3 hover:border-[#0077CC]/45 hover:shadow-sm transition-all"
 						data-testid="workflow-template-card"
 					>
 						<div class="flex items-start gap-3">
 							<div
-								class="w-9 h-9 rounded-lg bg-[#eef5fb] text-[#005FA3] flex items-center justify-center shrink-0 group-hover:bg-[#005FA3] group-hover:text-white transition-colors"
+								class="w-9 h-9 rounded-lg bg-[#eef5fb] text-[#0064B0] flex items-center justify-center shrink-0 group-hover:bg-[#0A1628] group-hover:text-white transition-colors"
 							>
 								<i class="fa-solid {categoryIcon(template.category)}"></i>
 							</div>
@@ -389,7 +389,7 @@
 			<div class="px-6 py-4 border-b border-surface-100 bg-[#f7fafc]">
 				<div class="flex items-start justify-between gap-3">
 					<div>
-						<p class="text-xs uppercase tracking-wide text-[#005FA3] font-medium mb-1">
+						<p class="text-xs uppercase tracking-wide text-[#0064B0] font-medium mb-1">
 							{safeTranslate('suggestedWorkflowKit')}
 						</p>
 						<h4 class="font-semibold text-lg text-gray-900">{suggestion.name}</h4>
@@ -449,7 +449,7 @@
 					<input type="hidden" name="prompt" value={promptText} />
 					<button
 						type="submit"
-						class="btn w-full bg-[#005FA3] text-white hover:bg-[#004d85] text-sm"
+						class="btn w-full bg-[#0A1628] text-white hover:bg-[#1a2740] text-sm"
 						disabled={!canAdd || installing}
 						data-testid="install-suggested-workflow-button"
 					>

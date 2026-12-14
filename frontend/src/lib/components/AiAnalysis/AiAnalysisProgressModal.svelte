@@ -85,12 +85,12 @@
 					<div
 						class="w-14 h-14 rounded-full flex items-center justify-center {retrying
 							? 'bg-amber-100'
-							: 'bg-[#005FA3]/10'}"
+							: 'bg-[#0077CC]/10'}"
 					>
 						{#if retrying}
 							<i class="fa-solid fa-rotate-right fa-spin text-amber-500 text-2xl"></i>
 						{:else}
-						<svg class="w-8 h-8 text-[#005FA3] animate-pulse" viewBox="0 0 24 24" fill="currentColor">
+						<svg class="w-8 h-8 text-[#0064B0] animate-pulse" viewBox="0 0 24 24" fill="currentColor">
 							<path
 								d="M12 2L9.19 8.63L2 9.24L7.46 13.97L5.82 21L12 17.27L18.18 21L16.54 13.97L22 9.24L14.81 8.63L12 2Z"
 								opacity="0.3"
@@ -120,7 +120,7 @@
 					<div
 						class="h-full rounded-full transition-all duration-500 ease-out {analysisComplete
 							? 'bg-emerald-500'
-							: 'bg-[#005FA3]'}"
+							: 'bg-[#0A1628]'}"
 						style="width: {analysisPercent}%"
 					></div>
 				</div>
@@ -143,12 +143,12 @@
 					{@const isActive = idx === analysisStep && !analysisComplete}
 					<div
 						class="flex items-center gap-3 px-4 py-3 rounded-xl transition-all duration-300
-						{isDone ? 'bg-emerald-50' : isActive ? 'bg-[#005FA3]/5' : 'bg-transparent'}"
+						{isDone ? 'bg-emerald-50' : isActive ? 'bg-[#0077CC]/5' : 'bg-transparent'}"
 					>
 						{#if isDone}
 							<i class="fa-solid fa-check text-emerald-500 text-sm"></i>
 						{:else if isActive}
-							<i class="fa-solid fa-spinner fa-spin text-[#005FA3] text-sm"></i>
+							<i class="fa-solid fa-spinner fa-spin text-[#0064B0] text-sm"></i>
 						{:else}
 							<i class="fa-regular fa-circle text-gray-300 text-sm"></i>
 						{/if}
@@ -156,7 +156,7 @@
 							class="text-sm {isDone
 								? 'text-emerald-700 font-medium'
 								: isActive
-									? 'text-[#005FA3] font-medium'
+									? 'text-[#0064B0] font-medium'
 									: 'text-gray-400'}"
 						>
 							{step.label}
@@ -184,7 +184,7 @@
 					{/if}
 					<button
 						type="button"
-						class="w-full btn bg-[#005FA3] hover:bg-[#004d85] text-white font-semibold py-3 rounded-xl transition-colors"
+						class="w-full btn bg-[#0A1628] hover:bg-[#1a2740] text-white font-semibold py-3 rounded-xl transition-colors"
 						onclick={() => onViewResults?.()}
 					>
 						View Results
@@ -207,7 +207,7 @@
 					{/if}
 					<button
 						type="button"
-						class="w-full btn bg-[#005FA3]/10 hover:bg-[#005FA3]/20 text-[#005FA3] font-semibold py-3 rounded-xl transition-colors"
+						class="w-full btn bg-[#0077CC]/10 hover:bg-[#0077CC]/20 text-[#0064B0] font-semibold py-3 rounded-xl transition-colors"
 						onclick={() => onRunInBackground?.()}
 					>
 						<i class="fa-solid fa-layer-group mr-2"></i>

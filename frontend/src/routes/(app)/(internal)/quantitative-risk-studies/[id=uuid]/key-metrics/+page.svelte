@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Skeleton from '$lib/components/utils/Skeleton.svelte';
 	import { currencySymbol } from '$lib/utils/currency';
 	import type { PageData } from './$types';
 	import { page } from '$app/stores';
@@ -308,11 +309,9 @@
 
 	{#await data.stream.keyMetrics}
 		<!-- Loading State -->
-		<div class="flex justify-center items-center h-64">
-			<div class="flex flex-col items-center space-y-4">
-				<div class="animate-spin rounded-full h-12 w-12 border-b-2 border-primary-500"></div>
-				<p class="text-gray-600">{m.loadingKeyMetrics()}</p>
-			</div>
+		<div class="flex flex-col gap-6">
+			<Skeleton variant="stats" label={m.loadingKeyMetrics()} />
+			<div class="wgrc-card"><Skeleton variant="table" rows={5} /></div>
 		</div>
 	{:then keyMetricsData}
 		{#if keyMetricsData && keyMetricsData.scenarios}

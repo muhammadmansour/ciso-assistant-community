@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Skeleton from '$lib/components/utils/Skeleton.svelte';
 	import { m } from '$paraglide/messages.js';
 
 	interface Props {
@@ -46,7 +47,7 @@
 </script>
 
 {#if status === 'loading'}
-	<p class="text-sm text-surface-500">{m.loading()}...</p>
+	<Skeleton variant="block" class="h-64" />
 {:else if status === 'failed'}
 	<p class="text-center text-sm font-bold">{m.NoPreviewMessage()}</p>
 {:else}

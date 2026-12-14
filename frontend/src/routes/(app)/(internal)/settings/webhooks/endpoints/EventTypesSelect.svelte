@@ -1,5 +1,5 @@
 <script lang="ts">
-	import LoadingSpinner from '$lib/components/utils/LoadingSpinner.svelte';
+	import Skeleton from '$lib/components/utils/Skeleton.svelte';
 	import { URL_MODEL_MAP } from '$lib/utils/crud';
 	import { safeTranslate } from '$lib/utils/i18n';
 	import { m } from '$paraglide/messages';
@@ -191,6 +191,6 @@
 			<p class="text-sm text-gray-500 mt-2 italic">{m.noResourceMatchQuery()}</p>
 		{/if}
 	{:else}
-		<LoadingSpinner />
+		<Skeleton variant="lines" rows={5} />
 	{/if}
 </div>

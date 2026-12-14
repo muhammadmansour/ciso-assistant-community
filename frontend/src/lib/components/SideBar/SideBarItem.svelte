@@ -10,10 +10,11 @@
 
 	let { item = [], sideBarVisibleItems }: Props = $props();
 
+	// v2: the current page is action blue at 22% over navy; others white at 72%.
 	let classesActive = $derived((href: string) =>
 		href === page.url.pathname
-			? 'bg-[#0077CC] text-white font-medium'
-			: 'text-white/70 hover:bg-[#0077CC]/80 hover:text-white'
+			? 'bg-[rgb(0_119_204/0.22)] text-white font-semibold'
+			: 'text-white/[.72] hover:bg-white/[.06] hover:text-white'
 	);
 </script>
 
@@ -23,18 +24,19 @@
 		<Anchor
 			href={item.href}
 			breadcrumbAction="replace"
-			class="unstyled flex whitespace-nowrap items-center py-2 text-sm rounded-lg transition-all duration-150 {classesActive(
+			aria-current={item.href === page.url.pathname ? 'page' : undefined}
+			class="unstyled flex whitespace-nowrap items-center py-2 text-sm rounded-[6px] transition-colors duration-150 {classesActive(
 				item.href ?? ''
 			)}"
 			data-testid={'accordion-item-' + item.href.substring(1)}
 		>
 			<span
-				class="px-3 flex items-center w-full gap-3 text-xs"
+				class="px-2.5 flex items-center w-full gap-2.5"
 				id={item.name}
 				title={safeTranslate(item.name)}
 			>
-				<i class="{item.fa_icon} w-4 text-center text-[13px] opacity-80"></i>
-				<span class="text-[13px] tracking-wide truncate">{safeTranslate(item.name)}</span>
+				<i class="{item.fa_icon} w-4 text-center text-[14px]"></i>
+				<span class="text-[14px] leading-5 truncate">{safeTranslate(item.name)}</span>
 			</span>
 		</Anchor>
 	{/if}

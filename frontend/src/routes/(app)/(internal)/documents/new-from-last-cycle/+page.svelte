@@ -696,7 +696,7 @@
 										<span class="ms-2 truncate text-xs text-gray-600">{row.destination_name}</span>
 									</span>
 									<a
-										class="btn btn-sm shrink-0 bg-[#EAF1FF] text-[#1D53DA] hover:bg-[#DCE8FF]"
+										class="btn btn-sm shrink-0 bg-[#EAF1FF] text-[#0064B0] hover:bg-[#DCE8FF]"
 										href={draftHref(row)}
 										data-testid="cf-open-draft"
 									>

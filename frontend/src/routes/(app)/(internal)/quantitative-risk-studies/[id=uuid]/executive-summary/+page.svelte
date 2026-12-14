@@ -1,10 +1,10 @@
 <script lang="ts">
+	import Skeleton from '$lib/components/utils/Skeleton.svelte';
 	import { currencySymbol } from '$lib/utils/currency';
 	import type { PageData } from './$types';
 	import { page } from '$app/state';
 	import LossExceedanceCurve from '$lib/components/Chart/LossExceedanceCurve.svelte';
 	import ALEComparisonChart from '$lib/components/Chart/ALEComparisonChart.svelte';
-	import LoadingSpinner from '$lib/components/utils/LoadingSpinner.svelte';
 	import Anchor from '$lib/components/Anchor/Anchor.svelte';
 	import MarkdownRenderer from '$lib/components/MarkdownRenderer.svelte';
 	import { safeTranslate } from '$lib/utils/i18n';
@@ -24,15 +24,9 @@
 
 <main class="p-6 space-y-6">
 	{#await Promise.all( [data.stream.executiveSummary, data.stream.combinedLec, data.stream.aleComparison] )}
-		<!-- Breadcrumb loading state -->
-		<div class="bg-white p-2 shadow rounded-lg space-x-2 flex flex-row justify-center mb-2">
-			<p class="font-semibold text-lg">{m.loading()}</p>
-		</div>
-		<div class="flex items-center justify-center h-64">
-			<div class="text-center">
-				<LoadingSpinner />
-				<p class="mt-4 text-gray-600">{m.loadingExecutiveSummary()}</p>
-			</div>
+		<div class="flex flex-col gap-6">
+			<Skeleton variant="stats" count={3} label={m.loadingExecutiveSummary()} />
+			<div class="wgrc-card"><Skeleton variant="chart" /></div>
 		</div>
 	{:then [summaryData, combinedLecData, aleComparisonData]}
 		{#if summaryData}
@@ -560,7 +554,7 @@
 			{#await data.stream.aleComparison}
 				<div class="flex items-center justify-center h-64">
 					<div class="text-center">
-						<LoadingSpinner />
+						<Skeleton variant="chart" />
 						<p class="mt-4 text-gray-600">{m.loadingAleComparisonData()}</p>
 					</div>
 				</div>

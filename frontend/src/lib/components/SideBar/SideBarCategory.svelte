@@ -8,9 +8,8 @@
 </script>
 
 <span
-	class="whitespace-nowrap text-white/50 font-semibold uppercase tracking-wider text-[10px] flex items-center gap-2"
+	class="whitespace-nowrap text-white/[.48] font-medium text-[12px] leading-4 flex items-center gap-2"
 	data-testid={'accordion-item-' + item.name.toLowerCase().replace(' ', '-')}
 >
-	<i class="fa-solid fa-grip-vertical text-[8px] opacity-50"></i>
 	{safeTranslate(item.name)}
 </span>

@@ -84,7 +84,7 @@
 
 <div class="control overflow-x-clip grow">
 	{#if label}
-		<label class="text-sm font-semibold" for={field}>{label}</label><br />
+		<label class="wgrc-label" for={field}>{label}</label><br />
 	{/if}
 	{#if $errors}
 		<div>
@@ -93,34 +93,33 @@
 			{/each}
 		</div>
 	{/if}
-	<div
-		class="p-1 inline-flex gap-1 grow flex-wrap items-center bg-gray-200 border border-gray-400 rounded-md {classes} {disabledClasses}"
-	>
+	<!-- v2 result selector: separate segments; the selection is always action blue
+	     (result colours are for charts, not for the control). -->
+	<div class="wgrc-segment grow {classes} {disabledClasses}" role="radiogroup">
 		{#each labeledOptions as option}
-			{@const color = colorMap[option.id] ?? 'preset-filled-primary-500'}
-			<label class="flex-auto rounded-lg {option[key] === internalValue ? color : ''}">
-				<div class="text-base text-center cursor-pointer px-4 py-1 hover:preset-tonal h-full">
-					<div class="h-0 w-0 overflow-hidden">
-						<input
-							type="radio"
-							name={field}
-							class="invisible"
-							id={option.id}
-							bind:this={radioInputs[option[key]]}
-							onchange={(e) => {
-								internalValue = option[key];
-								onChange(internalValue);
-							}}
-							value={option[key]}
-							{disabled}
-						/>
-					</div>
-					{option[labelKey]}
-				</div>
+			{@const selected = option[key] === internalValue}
+			<label class="wgrc-segment-option" data-selected={selected ? 'true' : undefined}>
+				<input
+					type="radio"
+					name={field}
+					class="sr-only"
+					id={option.id}
+					bind:this={radioInputs[option[key]]}
+					onchange={(e) => {
+						internalValue = option[key];
+						onChange(internalValue);
+					}}
+					value={option[key]}
+					{disabled}
+				/>
+				{#if selected}
+					<i class="fa-solid fa-check text-[13px]" aria-hidden="true"></i>
+				{/if}
+				{option[labelKey]}
 			</label>
 		{/each}
 	</div>
 	{#if helpText}
-		<p class="text-sm text-gray-500">{helpText}</p>
+		<p class="wgrc-help">{helpText}</p>
 	{/if}
 </div>

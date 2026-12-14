@@ -113,7 +113,7 @@
 		class="relative flex max-h-[92vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-white/20 bg-white shadow-[0_24px_80px_rgba(10,22,40,0.28)]"
 	>
 		<div
-			class="shrink-0 border-b border-orange-100 bg-gradient-to-r from-orange-50 via-white to-[#005FA3]/5 px-6 py-5"
+			class="shrink-0 border-b border-orange-100 bg-gradient-to-r from-orange-50 via-white to-[#0077CC]/5 px-6 py-5"
 		>
 			<div class="flex items-start justify-between gap-4">
 				<div class="flex items-start gap-3">
@@ -165,8 +165,8 @@
 
 				<div class="flex-1 overflow-y-auto px-6 py-5">
 					{#if linkedItems.length > 0}
-						<div class="mb-5 rounded-xl border border-[#005FA3]/15 bg-[#005FA3]/5 p-4">
-							<p class="mb-3 text-xs font-semibold uppercase tracking-wide text-[#005FA3]">
+						<div class="mb-5 rounded-xl border border-[#0077CC]/15 bg-[#0077CC]/5 p-4">
+							<p class="mb-3 text-xs font-semibold uppercase tracking-wide text-[#0064B0]">
 								{m.linkedObjects()}
 							</p>
 							<div class="space-y-3">
@@ -244,7 +244,7 @@
 						</button>
 						<button
 							type="submit"
-							class="btn inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#0A1628] to-[#1a2740] px-5 py-2.5 font-semibold text-white shadow-sm transition-all hover:from-[#1a2740] hover:to-[#2a3a66] {$submitting
+							class="btn inline-flex items-center justify-center gap-2 rounded-xl bg-[#0A1628] px-5 py-2.5 font-semibold text-white shadow-sm transition-all hover:bg-[#1a2740] {$submitting
 								? 'cursor-wait opacity-75'
 								: ''}"
 							disabled={$submitting}

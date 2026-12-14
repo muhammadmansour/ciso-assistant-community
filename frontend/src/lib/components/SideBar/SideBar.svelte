@@ -304,7 +304,7 @@
 	{#if $loading}
 		<div class="fixed inset-0 flex items-center justify-center bg-gray-50 bg-opacity-50 z-1000">
 			<div class="flex flex-col items-center space-y-2">
-				<LoadingSpinner></LoadingSpinner>
+				<span class="text-[#0077CC] scale-[2]"><LoadingSpinner /></span>
 			</div>
 		</div>
 	{/if}

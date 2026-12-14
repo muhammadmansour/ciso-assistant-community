@@ -158,7 +158,7 @@
 					<div class="flex flex-col w-full space-y-5">
 						<!-- Header -->
 						<div class="flex items-center gap-3">
-							<div class="w-11 h-11 bg-gradient-to-br from-[#0A1628] to-[#1a2740] rounded-xl flex items-center justify-center shadow-lg">
+							<div class="w-11 h-11 bg-[#0A1628] rounded-xl flex items-center justify-center shadow-lg">
 								<i class="fa-solid fa-gear text-white text-lg"></i>
 							</div>
 							<div>

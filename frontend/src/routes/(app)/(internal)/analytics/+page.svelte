@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Skeleton from '$lib/components/utils/Skeleton.svelte';
 	import DonutChart from '$lib/components/Chart/DonutChart.svelte';
 	import RadarChart from '$lib/components/Chart/RadarChart.svelte';
 
@@ -19,7 +20,6 @@
 	import SimpleCard from '$lib/components/DataViz/SimpleCard.svelte';
 	import ModelTable from '$lib/components/ModelTable/ModelTable.svelte';
 	import type { TableSource } from '$lib/components/ModelTable/types';
-	import LoadingSpinner from '$lib/components/utils/LoadingSpinner.svelte';
 	import { safeTranslate } from '$lib/utils/i18n';
 	import { m } from '$paraglide/messages';
 	import { Tabs } from '@skeletonlabs/skeleton-svelte';
@@ -100,8 +100,7 @@
 				<Tabs.Panel value="summary">
 					{#await data.stream.metrics}
 						<div class="col-span-3 lg:col-span-1">
-							<div>{m.refreshingData()}</div>
-							<LoadingSpinner />
+							<Skeleton variant="chart" />
 						</div>
 					{:then metrics}
 						<section id="summary" class="space-y-6">
@@ -283,8 +282,7 @@
 				<Tabs.Panel value="governance">
 					{#await data.stream.counters}
 						<div class="col-span-3 lg:col-span-1">
-							<div>{m.refreshingData()}</div>
-							<LoadingSpinner />
+							<Skeleton variant="stats" />
 						</div>
 					{:then counters}
 						<section id="stats" class="mb-6">
@@ -335,8 +333,7 @@
 					{/await}
 					{#await data.stream.combinedAssessmentsStatus}
 						<div class="col-span-3 lg:col-span-1">
-							<div>{m.loadingAssessmentsData()}</div>
-							<LoadingSpinner />
+							<Skeleton variant="chart" />
 						</div>
 					{:then combinedAssessmentsStatus}
 						{#if combinedAssessmentsStatus}
@@ -364,7 +361,7 @@
 						<div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6 mb-6">
 							<h3 class="text-lg font-semibold text-gray-900 mb-4">{m.activityCalendar()}</h3>
 							<div class="flex items-center justify-center h-64">
-								<LoadingSpinner />
+								<Skeleton variant="chart" />
 							</div>
 						</div>
 					{:then calendarData}
@@ -420,7 +417,7 @@
 							<div class="h-80">
 								{#await data.stream.findingsAssessmentSunburstData}
 									<div class="flex items-center justify-center h-full">
-										<LoadingSpinner />
+										<Skeleton variant="chart" />
 									</div>
 								{:then chartData}
 									{#if chartData && chartData.length > 0}
@@ -466,8 +463,7 @@
 					<!-- Security Exception Flow -->
 					{#await data.stream.operationsAnalytics}
 						<div class="col-span-3 lg:col-span-1">
-							<div>{m.loadingExceptionsData()}</div>
-							<LoadingSpinner />
+							<Skeleton variant="chart" />
 						</div>
 					{:then operationsAnalytics}
 						{#if operationsAnalytics}
@@ -587,7 +583,7 @@
 									{m.vulnerabilityDistribution()}
 								</h3>
 								<div class="flex items-center justify-center h-80">
-									<LoadingSpinner />
+									<Skeleton variant="chart" />
 								</div>
 							</div>
 						{:then sankeyData}
@@ -598,7 +594,7 @@
 									</h3>
 									<div class="h-96">
 										{#await import('$lib/components/Chart/VulnerabilitySankeyChart.svelte')}
-											<LoadingSpinner />
+											<Skeleton variant="chart" />
 										{:then { default: VulnerabilitySankeyChart }}
 											<VulnerabilitySankeyChart {sankeyData} />
 										{/await}
@@ -788,8 +784,7 @@
 				<Tabs.Panel value="operations">
 					{#await data.stream.operationsAnalytics}
 						<div class="col-span-3 lg:col-span-1">
-							<div>{m.refreshingData()}</div>
-							<LoadingSpinner />
+							<Skeleton variant="chart" />
 						</div>
 					{:then operationsAnalytics}
 						{#if operationsAnalytics}

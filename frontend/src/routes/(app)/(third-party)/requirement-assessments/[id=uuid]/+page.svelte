@@ -405,15 +405,15 @@
 		>
 			{#snippet list()}
 				{#if !page.data.user.is_third_party}
-					<Tabs.Control value="applied_controls" stateActive="border-b-[#1D53DA] opacity-100"
+					<Tabs.Control value="applied_controls" stateActive="border-b-[#0077CC] opacity-100"
 						>{m.appliedControls()}</Tabs.Control
 					>
 				{/if}
-				<Tabs.Control value="evidence" stateActive="border-b-[#1D53DA] opacity-100"
+				<Tabs.Control value="evidence" stateActive="border-b-[#0077CC] opacity-100"
 					>{m.evidences()}</Tabs.Control
 				>
 				{#if showFindings}
-					<Tabs.Control value="findings" stateActive="border-b-[#1D53DA] opacity-100"
+					<Tabs.Control value="findings" stateActive="border-b-[#0077CC] opacity-100"
 						>{m.findings()}</Tabs.Control
 					>
 				{/if}
@@ -550,7 +550,7 @@
 											{#if entry.actor.toLowerCase().includes('ai') || entry.actor
 													.toLowerCase()
 													.includes('service')}
-												<i class="fa-solid fa-robot text-[#005FA3]"></i>
+												<i class="fa-solid fa-robot text-[#0064B0]"></i>
 											{:else}
 												<i class="fa-solid fa-user text-gray-400"></i>
 											{/if}
@@ -604,7 +604,7 @@
 														{#if isLongText(oldText)}
 															<button
 																type="button"
-																class="text-[#005FA3] hover:underline text-[10px] font-medium self-start"
+																class="text-[#0064B0] hover:underline text-[10px] font-medium self-start"
 																onclick={() => toggleExpand(`${entryIdx}-${field}-old`)}
 															>
 																{expandedValues[`${entryIdx}-${field}-old`]
@@ -631,7 +631,7 @@
 														{#if isLongText(newText)}
 															<button
 																type="button"
-																class="text-[#005FA3] hover:underline text-[10px] font-medium self-start"
+																class="text-[#0064B0] hover:underline text-[10px] font-medium self-start"
 																onclick={() => toggleExpand(`${entryIdx}-${field}-new`)}
 															>
 																{expandedValues[`${entryIdx}-${field}-new`]
@@ -652,7 +652,7 @@
 													{#if isLongText(singleText)}
 														<button
 															type="button"
-															class="text-[#005FA3] hover:underline text-[10px] font-medium block mt-0.5"
+															class="text-[#0064B0] hover:underline text-[10px] font-medium block mt-0.5"
 															onclick={() => toggleExpand(`${entryIdx}-${field}`)}
 														>
 															{expandedValues[`${entryIdx}-${field}`] ? 'Show less' : 'Read more'}

@@ -67,19 +67,21 @@ export const WATHBAH_ADMIN_CONSOLE_URL =
 		: 'https://grc-admin.wathbah.dev/';
 
 export const complianceResultColorMap: { [key: string]: string } = {
-	not_assessed: '#d1d5db',
-	partially_compliant: '#fde047',
-	non_compliant: '#f87171',
-	compliant: '#86efac',
-	not_applicable: '#000000'
+	// v2 result-* colours (graphics only)
+	not_assessed: '#cdd4de',
+	partially_compliant: '#f79009',
+	non_compliant: '#d92d20',
+	compliant: '#067647',
+	not_applicable: '#98a2b3'
 };
 
 export const complianceResultTailwindColorMap: { [key: string]: string } = {
-	not_assessed: 'bg-gray-300',
-	partially_compliant: 'bg-yellow-300',
-	non_compliant: 'bg-red-300',
-	compliant: 'bg-green-300',
-	not_applicable: 'bg-black text-white'
+	// v2 status pairs: these carry text
+	not_assessed: 'bg-[#f2f4f7] text-[#475467]',
+	partially_compliant: 'bg-[#fffaeb] text-[#b54708]',
+	non_compliant: 'bg-[#fef3f2] text-[#b42318]',
+	compliant: 'bg-[#ecfdf3] text-[#067647]',
+	not_applicable: 'bg-[#f2f4f7] text-[#667085]'
 };
 
 export const postureResultTailwindColorMap: { [key: string]: string } = {
@@ -91,17 +93,17 @@ export const postureResultTailwindColorMap: { [key: string]: string } = {
 };
 
 export const complianceStatusColorMap: { [key: string]: string } = {
-	to_do: '#9ca3af',
-	in_progress: '#f59e0b',
-	in_review: '#3b82f6',
-	done: '#86efac'
+	to_do: '#98a2b3',
+	in_progress: '#175cd3',
+	in_review: '#f79009',
+	done: '#067647'
 };
 
 export const complianceStatusTailwindColorMap = {
-	to_do: 'bg-gray-400',
-	in_progress: 'bg-amber-500',
-	in_review: 'bg-blue-500',
-	done: 'bg-green-300'
+	to_do: 'bg-[#f2f4f7] text-[#475467]',
+	in_progress: 'bg-[#eff8ff] text-[#175cd3]',
+	in_review: 'bg-[#fffaeb] text-[#b54708]',
+	done: 'bg-[#ecfdf3] text-[#067647]'
 };
 
 export const extendedResultColorMap: { [key: string]: string } = {

@@ -54,7 +54,7 @@
 
 				<div class="bg-white rounded-2xl shadow-xl p-8 border border-gray-100">
 					<!-- Icon -->
-					<div class="w-16 h-16 bg-gradient-to-br from-[#0A1628] to-[#1a2740] rounded-2xl flex items-center justify-center shadow-lg mb-6">
+					<div class="w-16 h-16 bg-[#0A1628] rounded-2xl flex items-center justify-center shadow-lg mb-6">
 						<i class="fa-solid fa-key text-white text-2xl"></i>
 					</div>
 
@@ -86,7 +86,7 @@
 									label={m.confirmNewPassword()}
 								/>
 								<button
-									class="btn w-full bg-gradient-to-r from-[#0A1628] to-[#1a2740] text-white font-semibold py-3 rounded-lg shadow-sm hover:from-[#1a2740] hover:to-[#2a3a66] transition-all duration-200"
+									class="btn w-full bg-[#0A1628] text-white font-semibold py-3 rounded-lg shadow-sm hover:bg-[#1a2740] transition-all duration-200"
 									type="submit"
 									data-testid="set-password-btn"
 								>

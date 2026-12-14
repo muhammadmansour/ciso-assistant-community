@@ -2869,12 +2869,12 @@ export const FIELD_COLORED_TAG_MAP: FieldColoredTagMap = {
 		name: {
 			keys: {
 				status: {
-					to_do: { text: 'toDo', cssClasses: 'badge bg-blue-200' },
-					in_progress: { text: 'inProgress', cssClasses: 'badge bg-yellow-300' },
-					active: { text: 'active', cssClasses: 'badge bg-green-200' },
-					on_hold: { text: 'onHold', cssClasses: 'badge bg-gray-300' },
-					deprecated: { text: 'deprecated', cssClasses: 'badge bg-red-300' },
-					'--': { text: 'undefined', cssClasses: 'badge bg-gray-300' }
+					to_do: { text: 'toDo', cssClasses: 'wgrc-badge wgrc-badge-neutral' },
+					in_progress: { text: 'inProgress', cssClasses: 'wgrc-badge wgrc-badge-info' },
+					active: { text: 'active', cssClasses: 'wgrc-badge wgrc-badge-success' },
+					on_hold: { text: 'onHold', cssClasses: 'wgrc-badge wgrc-badge-warning' },
+					deprecated: { text: 'deprecated', cssClasses: 'wgrc-badge wgrc-badge-danger' },
+					'--': { text: 'undefined', cssClasses: 'wgrc-badge wgrc-badge-neutral' }
 				},
 				priority: {
 					P1: { text: '', cssClasses: 'fa-solid fa-flag text-red-500' },
@@ -2890,11 +2890,11 @@ export const FIELD_COLORED_TAG_MAP: FieldColoredTagMap = {
 		name: {
 			keys: {
 				status: {
-					planned: { text: 'planned', cssClasses: 'badge bg-indigo-300' },
-					in_progress: { text: 'inProgress', cssClasses: 'badge bg-yellow-300' },
-					in_review: { text: 'inReview', cssClasses: 'badge bg-cyan-300' },
-					done: { text: 'done', cssClasses: 'badge bg-lime-300' },
-					deprecated: { text: 'deprecated', cssClasses: 'badge bg-orange-300' }
+					planned: { text: 'planned', cssClasses: 'wgrc-badge wgrc-badge-neutral' },
+					in_progress: { text: 'inProgress', cssClasses: 'wgrc-badge wgrc-badge-info' },
+					in_review: { text: 'inReview', cssClasses: 'wgrc-badge wgrc-badge-warning' },
+					done: { text: 'done', cssClasses: 'wgrc-badge wgrc-badge-success' },
+					deprecated: { text: 'deprecated', cssClasses: 'wgrc-badge wgrc-badge-danger' }
 				}
 			}
 		}
@@ -2903,11 +2903,11 @@ export const FIELD_COLORED_TAG_MAP: FieldColoredTagMap = {
 		name: {
 			keys: {
 				treatment: {
-					open: { text: 'open', cssClasses: 'badge bg-green-300' },
-					mitigate: { text: 'mitigate', cssClasses: 'badge bg-lime-200' },
-					accept: { text: 'accept', cssClasses: 'badge bg-green-200' },
-					avoid: { text: 'avoid', cssClasses: 'badge bg-red-200' },
-					transfer: { text: 'transfer', cssClasses: 'badge bg-yellow-300' }
+					open: { text: 'open', cssClasses: 'wgrc-badge wgrc-badge-info' },
+					mitigate: { text: 'mitigate', cssClasses: 'wgrc-badge wgrc-badge-info' },
+					accept: { text: 'accept', cssClasses: 'wgrc-badge wgrc-badge-success' },
+					avoid: { text: 'avoid', cssClasses: 'wgrc-badge wgrc-badge-danger' },
+					transfer: { text: 'transfer', cssClasses: 'wgrc-badge wgrc-badge-warning' }
 				}
 			}
 		}
@@ -2916,11 +2916,11 @@ export const FIELD_COLORED_TAG_MAP: FieldColoredTagMap = {
 		name: {
 			keys: {
 				status: {
-					planned: { text: 'planned', cssClasses: 'badge bg-indigo-300' },
-					in_progress: { text: 'inProgress', cssClasses: 'badge bg-yellow-300' },
-					in_review: { text: 'inReview', cssClasses: 'badge bg-cyan-300' },
-					done: { text: 'done', cssClasses: 'badge bg-lime-300' },
-					deprecated: { text: 'deprecated', cssClasses: 'badge bg-orange-300' }
+					planned: { text: 'planned', cssClasses: 'wgrc-badge wgrc-badge-neutral' },
+					in_progress: { text: 'inProgress', cssClasses: 'wgrc-badge wgrc-badge-info' },
+					in_review: { text: 'inReview', cssClasses: 'wgrc-badge wgrc-badge-warning' },
+					done: { text: 'done', cssClasses: 'wgrc-badge wgrc-badge-success' },
+					deprecated: { text: 'deprecated', cssClasses: 'wgrc-badge wgrc-badge-danger' }
 				}
 			}
 		}
@@ -2929,7 +2929,7 @@ export const FIELD_COLORED_TAG_MAP: FieldColoredTagMap = {
 		name: {
 			keys: {
 				type: {
-					Primary: { text: 'primary', cssClasses: 'badge bg-blue-200' }
+					Primary: { text: 'primary', cssClasses: 'wgrc-badge wgrc-badge-info' }
 				}
 			}
 		}
@@ -2938,12 +2938,12 @@ export const FIELD_COLORED_TAG_MAP: FieldColoredTagMap = {
 		name: {
 			keys: {
 				status: {
-					to_do: { text: 'toDo', cssClasses: 'badge bg-blue-200' },
-					in_progress: { text: 'inProgress', cssClasses: 'badge bg-yellow-300' },
-					active: { text: 'active', cssClasses: 'badge bg-green-200' },
-					on_hold: { text: 'onHold', cssClasses: 'badge bg-gray-300' },
-					deprecated: { text: 'deprecated', cssClasses: 'badge bg-red-300' },
-					'--': { text: 'undefined', cssClasses: 'badge bg-gray-300' }
+					to_do: { text: 'toDo', cssClasses: 'wgrc-badge wgrc-badge-neutral' },
+					in_progress: { text: 'inProgress', cssClasses: 'wgrc-badge wgrc-badge-info' },
+					active: { text: 'active', cssClasses: 'wgrc-badge wgrc-badge-success' },
+					on_hold: { text: 'onHold', cssClasses: 'wgrc-badge wgrc-badge-warning' },
+					deprecated: { text: 'deprecated', cssClasses: 'wgrc-badge wgrc-badge-danger' },
+					'--': { text: 'undefined', cssClasses: 'wgrc-badge wgrc-badge-neutral' }
 				},
 				priority: {
 					P1: { text: '', cssClasses: 'fa-solid fa-flag text-red-500' },
@@ -2959,7 +2959,7 @@ export const FIELD_COLORED_TAG_MAP: FieldColoredTagMap = {
 		name: {
 			keys: {
 				lc_status: {
-					Dropped: { text: 'dropped', cssClasses: 'badge bg-red-200' }
+					Dropped: { text: 'dropped', cssClasses: 'wgrc-badge wgrc-badge-danger' }
 				}
 			}
 		}
@@ -2968,10 +2968,10 @@ export const FIELD_COLORED_TAG_MAP: FieldColoredTagMap = {
 		email: {
 			keys: {
 				keep_local_login: {
-					true: { text: 'Local', cssClasses: 'badge bg-violet-200' }
+					true: { text: 'Local', cssClasses: 'wgrc-badge wgrc-badge-info' }
 				},
 				is_third_party: {
-					true: { text: 'Third party', cssClasses: 'badge bg-stone-200' }
+					true: { text: 'Third party', cssClasses: 'wgrc-badge wgrc-badge-neutral' }
 				}
 			}
 		}

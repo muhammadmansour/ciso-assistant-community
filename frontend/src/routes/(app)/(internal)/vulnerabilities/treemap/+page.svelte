@@ -1,6 +1,6 @@
 <script lang="ts">
+	import Skeleton from '$lib/components/utils/Skeleton.svelte';
 	import TreemapChart from '$lib/components/Chart/TreemapChart.svelte';
-	import LoadingSpinner from '$lib/components/utils/LoadingSpinner.svelte';
 	import { pageTitle } from '$lib/utils/stores';
 	import { safeTranslate } from '$lib/utils/i18n';
 	import { m } from '$paraglide/messages';
@@ -234,9 +234,7 @@
 	<!-- Treemap -->
 	<div class="h-[calc(100vh-400px)]">
 		{#await data.stream.treemapData}
-			<div class="flex items-center justify-center h-full">
-				<LoadingSpinner />
-			</div>
+			<Skeleton variant="block" class="h-full" />
 		{:then loadedData}
 			{#key `${selectedSeverities.join(',')}-${selectedStatuses.join(',')}`}
 				{@const filteredData = filterTreemapData(loadedData)}

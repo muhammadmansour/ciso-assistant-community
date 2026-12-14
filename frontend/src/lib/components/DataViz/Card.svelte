@@ -1,7 +1,6 @@
 <script lang="ts">
 	import Anchor from '$lib/components/Anchor/Anchor.svelte';
 
-	let cEmphasis = $state('');
 	interface Props {
 		count?: string;
 		label: string;
@@ -23,44 +22,34 @@
 		customClass = ''
 	}: Props = $props();
 
-	if (emphasis) {
-		cEmphasis = 'border border-y-0 border-r-0 border-l-2 border-l-violet-600';
-	}
+	// v2 KPI tile: flat, border-only, label then figure. `emphasis` is kept for
+	// callers but no longer draws a side border (v2 has no left-border cards).
 </script>
+
+{#snippet tile()}
+	<span class="wgrc-stat-label flex items-center gap-2">
+		{#if icon}
+			<i class="{icon} text-[13px]" aria-hidden="true"></i>
+		{/if}
+		{section || label}
+	</span>
+	<span class="wgrc-stat-number" data-testid="card-{section}-{label}">{count}</span>
+	{#if section}
+		<span class="wgrc-stat-context">{label}</span>
+	{/if}
+{/snippet}
 
 {#if href && href !== '#'}
 	<Anchor
 		{href}
 		{label}
-		class="flex flex-col shadow-lg text-purple-800 p-2 h-20 bg-white hover:bg-violet-50 {cEmphasis} {customClass}"
+		class="wgrc-stat-card hover:border-[#cdd4de] transition-colors {customClass}"
 	>
-		<div class="text-xs">
-			{#if icon}
-				<span><i class={icon}></i></span>
-			{/if}
-			{#if section}
-				<span>{section}</span>
-			{/if}
-		</div>
-		<div class="mt-auto">
-			<p class="text-2xl font-bold text-left" data-testid="card-{section}-{label}">{count}</p>
-			<div class="text-xs">{label}</div>
-		</div>
+		{@render tile()}
 	</Anchor>
 {:else}
-	<div class="flex flex-col shadow-lg text-purple-800 p-2 h-20 bg-white {cEmphasis} {customClass}">
-		<div class="text-xs">
-			{#if icon}
-				<span><i class={icon}></i></span>
-			{/if}
-			{#if section}
-				<span>{section}</span>
-			{/if}
-		</div>
-		<div class="mt-auto">
-			<p class="text-2xl font-bold text-left" data-testid="card-{section}-{label}">{count}</p>
-			<div class="text-xs">{label}</div>
-		</div>
+	<div class="wgrc-stat-card {customClass}">
+		{@render tile()}
 	</div>
 {/if}
 

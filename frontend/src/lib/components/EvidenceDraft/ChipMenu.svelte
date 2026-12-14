@@ -42,7 +42,7 @@
 	<button
 		type="button"
 		class="inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs {accent
-			? 'border-[#1D53DA]/40 bg-[#EAF1FF] font-mono font-semibold text-[#1D53DA]'
+			? 'border-[#0077CC]/40 bg-[#EAF1FF] font-mono font-semibold text-[#0064B0]'
 			: 'border-gray-200 bg-gray-50 text-gray-700 hover:bg-gray-100'} {open
 			? 'ring-2 ring-[#4F3BD8]'
 			: ''}"

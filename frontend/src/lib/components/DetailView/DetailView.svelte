@@ -776,14 +776,14 @@
 				breadcrumbAction="push"
 				href={`${page.url.pathname}/edit?next=${page.url.pathname}`}
 				label={m.edit()}
-				class="btn bg-gradient-to-r from-[#0A1628] to-[#1a2740] text-white hover:from-[#1a2740] hover:to-[#2a3a66] shadow-sm h-fit"
+				class="btn bg-[#0A1628] text-white hover:bg-[#1a2740] shadow-sm h-fit"
 				><i class="fa-solid fa-pen-to-square mr-2" data-testid="edit-button"
 				></i>{m.edit()}</Anchor
 			>
 
 				{#if data.urlModel === 'applied-controls'}
 					<button
-						class="btn bg-gradient-to-r from-[#0A1628] to-[#1a2740] text-white hover:from-[#1a2740] hover:to-[#2a3a66] shadow-sm"
+						class="btn bg-[#0A1628] text-white hover:bg-[#1a2740] shadow-sm"
 						onclick={(_) => modalAppliedControlDuplicateForm()}
 						data-testid="duplicate-button"
 					>
@@ -854,7 +854,7 @@
 								>
 								{#snippet addButton()}
 									<button
-										class="btn bg-gradient-to-r from-[#0A1628] to-[#1a2740] text-white hover:from-[#1a2740] hover:to-[#2a3a66] shadow-sm self-end my-auto"
+										class="btn bg-[#0A1628] text-white hover:bg-[#1a2740] shadow-sm self-end my-auto"
 										data-testid="add-button"
 										onclick={(_) => modalCreateForm(model)}
 										><i class="fa-solid fa-plus mr-2 lowercase"></i>{safeTranslate(

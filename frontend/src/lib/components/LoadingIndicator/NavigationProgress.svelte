@@ -67,7 +67,7 @@
 		aria-hidden="true"
 	>
 		<div
-			class="h-full bg-gradient-to-r from-blue-500 via-blue-600 to-blue-500 shadow-sm transition-[width] duration-200 ease-out"
+			class="h-full bg-[#0A1628] transition-[width] duration-200 ease-out"
 			style="width: {progress}%"
 		></div>
 	</div>

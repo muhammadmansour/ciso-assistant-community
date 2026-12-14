@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Skeleton from '$lib/components/utils/Skeleton.svelte';
 	import { browser } from '$app/environment';
 	import { m } from '$paraglide/messages';
 	import { guessMimeFromEvidenceField, normalizedMime } from '$lib/utils/guessMimeFromEvidencePath';
@@ -161,8 +162,6 @@
 	{:else if previewLoadFailed}
 		<p class="font-bold text-error-500">{m.attachmentPreviewFailed()}</p>
 	{:else}
-		<span data-testid="loading-field">
-			{m.loading()}...
-		</span>
+		<div data-testid="loading-field"><Skeleton variant="block" class="h-64" /></div>
 	{/if}
 {/if}

@@ -964,9 +964,7 @@
 
 	{#if rendering}
 		<div class="bn-loader" role="status" aria-live="polite" data-testid="editor-rendering">
-			<div class="bn-loader-badge">
-				<span class="bn-loader-spin" aria-hidden="true"></span>{m.blkRendering()}
-			</div>
+			<span class="sr-only">{m.blkRendering()}</span>
 			<div class="bn-skel bn-skel-h"></div>
 			<div class="bn-skel"></div>
 			<div class="bn-skel"></div>

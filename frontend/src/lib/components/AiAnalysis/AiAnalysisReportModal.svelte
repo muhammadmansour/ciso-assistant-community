@@ -46,11 +46,11 @@
 			style={expanded ? 'max-width:100%;max-height:100%;border-radius:0;' : 'width:95vw;'}
 		>
 			<div
-				class="flex items-center justify-between px-6 py-4 border-b border-gray-200 bg-gradient-to-r from-[#005FA3]/5 to-white shrink-0"
+				class="flex items-center justify-between px-6 py-4 border-b border-gray-200 bg-[#F8FAFC] shrink-0"
 			>
 				<div class="flex items-center gap-3">
-					<div class="p-2 bg-[#005FA3]/10 rounded-lg">
-						<i class="fa-solid fa-brain text-[#005FA3] text-lg"></i>
+					<div class="p-2 bg-[#0077CC]/10 rounded-lg">
+						<i class="fa-solid fa-brain text-[#0064B0] text-lg"></i>
 					</div>
 					<div>
 						<h2 class="text-lg font-bold text-gray-800">{title}</h2>

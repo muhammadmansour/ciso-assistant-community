@@ -88,7 +88,7 @@
 			<div class="flex items-center gap-2">
 				{#if URLModel === 'compliance-assessments' && page.data?.user?.is_admin}
 					<button
-						class="btn bg-[#005FA3] text-white hover:bg-[#004d85] shadow-sm rounded-lg px-5 py-2.5 text-sm font-medium transition-colors"
+						class="btn bg-[#0A1628] text-white hover:bg-[#1a2740] shadow-sm rounded-lg px-5 py-2.5 text-sm font-medium transition-colors"
 						onclick={modalQuickStart}
 					>
 						<i class="fa-solid fa-plus mr-2"></i>

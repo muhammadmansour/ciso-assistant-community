@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Skeleton from '$lib/components/utils/Skeleton.svelte';
 	import { tableSourceMapper } from '$lib/utils/table';
 	import Dropdown from '$lib/components/Dropdown/Dropdown.svelte';
 	import LegalLibraryObjects from '$lib/components/Libraries/LegalLibraryObjects.svelte';
@@ -185,9 +186,7 @@
 	{#if framework}
 		<h4 class="h4 font-medium">{m.framework()}</h4>
 		{#await data.tree}
-			<span data-testid="loading-field">
-				{m.loading()}...
-			</span>
+			<div data-testid="loading-field"><Skeleton variant="lines" rows={8} /></div>
 		{:then tree}
 			<RecursiveTreeView
 				nodes={transformToTreeView(Object.entries(tree))}

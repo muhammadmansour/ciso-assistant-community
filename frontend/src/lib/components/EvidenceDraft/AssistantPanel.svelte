@@ -229,7 +229,7 @@
 				{#each suggestions as suggestion}
 					<button
 						type="button"
-						class="rounded-lg border border-gray-200 bg-white px-3 py-2 text-start text-xs hover:border-[#1D53DA]/40 hover:bg-[#EAF1FF]"
+						class="rounded-lg border border-gray-200 bg-white px-3 py-2 text-start text-xs hover:border-[#0077CC]/40 hover:bg-[#EAF1FF]"
 						onclick={() => send(suggestion())}>{suggestion()}</button
 					>
 				{/each}
@@ -287,7 +287,7 @@
 										{#if onEditDraft}
 											<button
 												type="button"
-												class="text-[#1D53DA] hover:underline"
+												class="text-[#0064B0] hover:underline"
 												onclick={() => undo(i)}>{m.undo()}</button
 											>
 										{/if}

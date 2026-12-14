@@ -182,7 +182,7 @@
 			{#if !hasAnalysisEvidence}
 				<span class="relative group inline-flex" data-testid="run-ai-analysis-info">
 					<i
-						class="fa-solid fa-circle-info text-lg text-gray-400 hover:text-[#005FA3] focus:text-[#005FA3] cursor-help outline-none"
+						class="fa-solid fa-circle-info text-lg text-gray-400 hover:text-[#004F8C] focus:text-[#004F8C] cursor-help outline-none"
 						tabindex="0"
 						role="img"
 						aria-label={m.aiAnalysisControlNeedsEvidence()}
@@ -199,7 +199,7 @@
 			{/if}
 			<button
 				type="button"
-				class="btn bg-gradient-to-r from-[#005FA3] to-[#004d85] text-white hover:from-[#004d85] hover:to-[#003d6b] transition-all duration-200 shadow-md hover:shadow-lg disabled:opacity-50"
+				class="btn bg-[#0A1628] text-white hover:bg-[#1a2740] transition-all duration-200 shadow-md hover:shadow-lg disabled:opacity-50"
 				disabled={isAnalyzing || !hasAnalysisEvidence}
 				title={hasAnalysisEvidence ? m.startAiAnalysisOnAssociatedEvidences() : undefined}
 				data-testid="run-ai-analysis"
@@ -248,7 +248,7 @@
 		<!-- Past Analyses Table -->
 		<div class="mb-4 flex items-center justify-between">
 			<h3 class="text-lg font-semibold text-gray-800">
-				<i class="fa-solid fa-brain text-[#005FA3] mr-2"></i>
+				<i class="fa-solid fa-brain text-[#0064B0] mr-2"></i>
 				{m.aiAnalysisHistoryTitle()}
 			</h3>
 			<span class="text-sm text-gray-500">
@@ -340,8 +340,8 @@
 		{:else}
 			<!-- No analyses yet -->
 			<div class="text-center py-12">
-				<div class="inline-block p-6 rounded-full bg-[#005FA3]/10 mb-4">
-					<i class="fa-solid fa-brain text-4xl text-[#005FA3]"></i>
+				<div class="inline-block p-6 rounded-full bg-[#0077CC]/10 mb-4">
+					<i class="fa-solid fa-brain text-4xl text-[#0064B0]"></i>
 				</div>
 				<h3 class="text-xl font-semibold text-gray-800 mb-2">{m.noAiAnalysesYet()}</h3>
 				<p class="text-gray-600 mb-6">

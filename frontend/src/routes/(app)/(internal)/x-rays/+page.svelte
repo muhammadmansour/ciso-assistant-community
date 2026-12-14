@@ -1,10 +1,10 @@
 <script lang="ts">
+	import Skeleton from '$lib/components/utils/Skeleton.svelte';
 	import { Tabs } from '@skeletonlabs/skeleton-svelte';
 	import type { PageData } from './$types';
 	import { m } from '$paraglide/messages';
 	import { safeTranslate } from '$lib/utils/i18n';
 	import Anchor from '$lib/components/Anchor/Anchor.svelte';
-	import LoadingSpinner from '$lib/components/utils/LoadingSpinner.svelte';
 	interface Props {
 		data: PageData;
 	}
@@ -97,10 +97,7 @@
 
 <div class="card bg-white p-6 shadow-md rounded-lg flex flex-col space-y-6">
 	{#await data.stream.data}
-		<div class="flex flex-col items-center justify-center py-8">
-			<div class="text-sm text-gray-600 mb-4">{m.xRaysLoadingData()}</div>
-			<LoadingSpinner />
-		</div>
+		<div class="wgrc-card"><Skeleton variant="table" rows={6} label={m.xRaysLoadingData()} /></div>
 	{:then rawData}
 		{@const perimeters = processPerimetersData(rawData)}
 		{#if perimeters.length == 0}

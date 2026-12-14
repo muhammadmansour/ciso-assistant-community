@@ -1054,7 +1054,7 @@
 <div class="flex items-start justify-between mb-6 bg-white rounded-xl border border-gray-100 shadow-sm px-6 py-5">
 	<div class="flex items-start gap-3">
 		<a
-			class="mt-1.5 text-gray-400 hover:text-[#005FA3] transition-colors"
+			class="mt-1.5 text-gray-400 hover:text-[#004F8C] transition-colors"
 			href={complianceAssessmentURL}
 			aria-label="Go back"
 		>
@@ -1071,7 +1071,7 @@
 		{#if !hasAnalysisEvidence}
 			<span class="relative group inline-flex" data-testid="run-ai-analysis-info">
 				<i
-					class="fa-solid fa-circle-info text-lg text-gray-400 hover:text-[#005FA3] focus:text-[#005FA3] cursor-help outline-none"
+					class="fa-solid fa-circle-info text-lg text-gray-400 hover:text-[#004F8C] focus:text-[#004F8C] cursor-help outline-none"
 					tabindex="0"
 					role="img"
 					aria-label={m.runAiAnalysisNeedsEvidence()}
@@ -1088,7 +1088,7 @@
 		{/if}
 		<button
 			type="button"
-			class="btn bg-[#005FA3] text-white hover:bg-[#004d85] transition-all duration-200 shadow-md hover:shadow-lg disabled:opacity-50 rounded-lg px-5 py-2.5"
+			class="btn bg-[#0A1628] text-white hover:bg-[#1a2740] transition-all duration-200 shadow-md hover:shadow-lg disabled:opacity-50 rounded-lg px-5 py-2.5"
 			disabled={isAnalyzing ||
 				data.requirementAssessment.compliance_assessment.is_locked ||
 				!hasAnalysisEvidence}
@@ -1150,14 +1150,14 @@
 	</div>
 {/if}
 {#if aiApplyBannerVisible}
-	<div class="p-4 bg-[#005FA3]/5 border border-[#005FA3]/15 rounded-lg mb-3">
+	<div class="p-4 bg-[#0077CC]/5 border border-[#0077CC]/15 rounded-lg mb-3">
 		<div class="flex items-center justify-between">
 			<div class="flex items-center gap-3">
-				<div class="p-2 bg-[#005FA3]/10 rounded-lg">
-					<i class="fa-solid fa-wand-magic-sparkles text-[#005FA3]"></i>
+				<div class="p-2 bg-[#0077CC]/10 rounded-lg">
+					<i class="fa-solid fa-wand-magic-sparkles text-[#0064B0]"></i>
 				</div>
 				<div>
-					<p class="font-semibold text-[#005FA3]">{m.aiResultsApplied()}</p>
+					<p class="font-semibold text-[#0064B0]">{m.aiResultsApplied()}</p>
 					<p class="text-gray-600 text-sm">
 						Fields updated: <strong>{[...aiAppliedFields].join(', ')}</strong>.
 						{m.reviewAndSave()}
@@ -1191,7 +1191,7 @@
 				{#if page.data.requirement.description}
 					<div class="card bg-white shadow-sm border border-gray-200 rounded-xl p-5">
 						<h2 class="flex items-center gap-2 font-semibold text-base text-gray-900 mb-3">
-							<i class="fa-solid fa-circle-info text-[#005FA3]"></i>
+							<i class="fa-solid fa-circle-info text-[#0064B0]"></i>
 							{m.description()}
 						</h2>
 						<div class="text-sm text-gray-600 leading-relaxed">
@@ -1205,7 +1205,7 @@
 					<div class="card bg-white shadow-sm border border-gray-200 rounded-xl p-5 text-sm">
 						<div class="flex items-center justify-between mb-3">
 							<h2 class="flex items-center gap-2 font-semibold text-base text-gray-900">
-								<i class="fa-solid fa-circle-info text-[#005FA3]"></i>
+								<i class="fa-solid fa-circle-info text-[#0064B0]"></i>
 								{m.additionalInformation()}
 							</h2>
 							<button type="button" onclick={toggleSuggestions} class="text-gray-400 hover:text-gray-600 transition-colors">
@@ -1219,8 +1219,8 @@
 						{#if !hideSuggestion}
 						{#if typical_evidence}
 							<div class="mb-3">
-								<p class="font-semibold text-xs uppercase tracking-wider text-[#1D53DA] mb-1.5">
-									<i class="fa-solid fa-clipboard-list mr-1.5 text-[#1D53DA]"></i>
+								<p class="font-semibold text-xs uppercase tracking-wider text-[#0064B0] mb-1.5">
+									<i class="fa-solid fa-clipboard-list mr-1.5 text-[#0064B0]"></i>
 									{m.typicalEvidence()}
 								</p>
 								<div class="text-sm text-gray-600 leading-relaxed" dir="auto">
@@ -1241,8 +1241,8 @@
 						{/if}
 						{#if has_admin_notes}
 							<div class="mb-3">
-								<p class="font-semibold text-xs uppercase tracking-wider text-[#1D53DA] mb-1.5" title={m.adminNotesHelp()}>
-									<i class="fa-solid fa-user-shield mr-1.5 text-[#1D53DA]"></i>
+								<p class="font-semibold text-xs uppercase tracking-wider text-[#0064B0] mb-1.5" title={m.adminNotesHelp()}>
+									<i class="fa-solid fa-user-shield mr-1.5 text-[#0064B0]"></i>
 									{m.adminNotes()}
 								</p>
 								<div class="text-sm text-gray-600 leading-relaxed" dir="auto">
@@ -1381,7 +1381,7 @@
 						<div class="flex border-b border-gray-200">
 							{#if !page.data.user.is_third_party}
 								<button type="button"
-									class="px-5 py-3 text-sm font-medium border-b-2 -mb-px transition-colors {group === 'applied_controls' ? 'border-[#1D53DA] text-[#1D53DA]' : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'}"
+									class="px-5 py-3 text-sm font-medium border-b-2 -mb-px transition-colors {group === 'applied_controls' ? 'border-[#0077CC] text-[#0064B0]' : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'}"
 									onclick={() => (group = 'applied_controls')}
 								>{m.appliedControls()}</button>
 							{/if}
@@ -1391,17 +1391,17 @@
 							-->
 							{#if false}
 								<button type="button"
-									class="px-5 py-3 text-sm font-medium border-b-2 -mb-px transition-colors {group === 'evidences' ? 'border-[#1D53DA] text-[#1D53DA]' : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'}"
+									class="px-5 py-3 text-sm font-medium border-b-2 -mb-px transition-colors {group === 'evidences' ? 'border-[#0077CC] text-[#0064B0]' : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'}"
 									onclick={() => (group = 'evidences')}
 								>{m.evidences()}</button>
 								<button type="button"
-									class="px-5 py-3 text-sm font-medium border-b-2 -mb-px transition-colors {group === 'security_exceptions' ? 'border-[#1D53DA] text-[#1D53DA]' : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'}"
+									class="px-5 py-3 text-sm font-medium border-b-2 -mb-px transition-colors {group === 'security_exceptions' ? 'border-[#0077CC] text-[#0064B0]' : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'}"
 									onclick={() => (group = 'security_exceptions')}
 								>{m.securityExceptions()}</button>
 							{/if}
 							{#if showFindings}
 								<button type="button"
-									class="px-5 py-3 text-sm font-medium border-b-2 -mb-px transition-colors {group === 'findings' ? 'border-[#1D53DA] text-[#1D53DA]' : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'}"
+									class="px-5 py-3 text-sm font-medium border-b-2 -mb-px transition-colors {group === 'findings' ? 'border-[#0077CC] text-[#0064B0]' : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'}"
 									onclick={() => (group = 'findings')}
 									data-testid="findings-tab"
 								>{m.findings()}</button>
@@ -1418,7 +1418,7 @@
 									<span class="flex flex-row justify-end items-center space-x-2">
 										{#if Object.hasOwn(page.data.user.permissions, 'add_appliedcontrol') && reference_controls.length > 0}
 											<button
-												class="btn bg-[#005FA3] text-white hover:bg-[#1a2740] shadow-sm h-fit whitespace-normal"
+												class="btn bg-[#0A1628] text-white hover:bg-[#1a2740] shadow-sm h-fit whitespace-normal"
 												type="button"
 												onclick={() => {
 													modalConfirmCreateSuggestedControls(
@@ -1611,9 +1611,9 @@
 							onclick={() => (showAiQuestions = !showAiQuestions)}
 						>
 							<span class="flex items-center gap-2.5">
-								<i class="fa-solid fa-robot text-[#005FA3]"></i>
+								<i class="fa-solid fa-robot text-[#0064B0]"></i>
 								<span class="text-sm font-semibold text-gray-800">{m.assessmentQuestions()}</span>
-								<span class="inline-flex items-center justify-center min-w-[22px] h-[22px] px-1.5 rounded-full text-xs font-semibold bg-[#005FA3]/10 text-[#005FA3]">
+								<span class="inline-flex items-center justify-center min-w-[22px] h-[22px] px-1.5 rounded-full text-xs font-semibold bg-[#0077CC]/10 text-[#0064B0]">
 									{questionEntries.length}
 								</span>
 							</span>
@@ -1767,7 +1767,7 @@
 													<div class="flex items-center gap-2 text-xs text-gray-500">
 														{#if entry.actor}
 															{#if entry.actor.toLowerCase().includes('ai') || entry.actor.toLowerCase().includes('service')}
-																<i class="fa-solid fa-robot text-[#005FA3]"></i>
+																<i class="fa-solid fa-robot text-[#0064B0]"></i>
 															{:else}
 																<i class="fa-solid fa-user text-gray-400"></i>
 															{/if}
@@ -1827,7 +1827,7 @@
 																			{#if isLongText(oldText)}
 																				<button
 																					type="button"
-																					class="text-[#005FA3] hover:underline text-[10px] font-medium self-start"
+																					class="text-[#0064B0] hover:underline text-[10px] font-medium self-start"
 																					onclick={() => toggleExpand(`${entryIdx}-${field}-old`)}
 																				>
 																					{expandedValues[`${entryIdx}-${field}-old`] ? 'Show less' : 'Read more'}
@@ -1849,7 +1849,7 @@
 																		{#if isLongText(newText)}
 																			<button
 																				type="button"
-																				class="text-[#005FA3] hover:underline text-[10px] font-medium self-start"
+																				class="text-[#0064B0] hover:underline text-[10px] font-medium self-start"
 																				onclick={() => toggleExpand(`${entryIdx}-${field}-new`)}
 																			>
 																				{expandedValues[`${entryIdx}-${field}-new`] ? 'Show less' : 'Read more'}
@@ -1868,7 +1868,7 @@
 																	{#if isLongText(singleText)}
 																		<button
 																			type="button"
-																			class="text-[#005FA3] hover:underline text-[10px] font-medium block mt-0.5"
+																			class="text-[#0064B0] hover:underline text-[10px] font-medium block mt-0.5"
 																			onclick={() => toggleExpand(`${entryIdx}-${field}`)}
 																		>
 																			{expandedValues[`${entryIdx}-${field}`] ? 'Show less' : 'Read more'}
@@ -1898,7 +1898,7 @@
 					<!-- STATUS -->
 					<div class="relative">
 						<label class="flex items-center gap-2 text-xs font-semibold text-gray-500 uppercase tracking-wider mb-1">
-							<i class="fa-regular fa-clock text-[#005FA3]"></i>
+							<i class="fa-regular fa-clock text-[#0064B0]"></i>
 							{m.status()}
 							<span class="text-red-500">*</span>
 						</label>
@@ -1917,7 +1917,7 @@
 					{#if computedResult}
 						<div>
 							<label class="flex items-center gap-2 text-xs font-semibold text-gray-500 uppercase tracking-wider mb-1">
-								<i class="fa-regular fa-circle-check text-[#005FA3]"></i>
+								<i class="fa-regular fa-circle-check text-[#0064B0]"></i>
 								{m.result()}
 							</label>
 							<span
@@ -1930,7 +1930,7 @@
 					{:else}
 						<div class="relative">
 							<label class="flex items-center gap-2 text-xs font-semibold text-gray-500 uppercase tracking-wider mb-1">
-								<i class="fa-regular fa-circle-check text-[#005FA3]"></i>
+								<i class="fa-regular fa-circle-check text-[#0064B0]"></i>
 								{m.result()}
 								<span class="text-red-500">*</span>
 							</label>
@@ -1959,7 +1959,7 @@
 					<!-- SCORING -->
 					<div class="card bg-white shadow-sm border border-gray-200 rounded-xl p-5">
 						<label class="flex items-center gap-2 text-xs font-semibold text-gray-500 uppercase tracking-wider mb-2">
-							<i class="fa-solid fa-chart-bar text-[#005FA3]"></i>
+							<i class="fa-solid fa-chart-bar text-[#0064B0]"></i>
 							{m.scoringSection()}
 						</label>
 						{#if computedScore !== null}
@@ -2025,7 +2025,7 @@
 					<div class="card bg-white shadow-sm border border-gray-200 rounded-xl p-5">
 						<div class="flex items-center justify-between mb-3">
 							<h3 class="flex items-center gap-2 text-xs font-semibold text-gray-500 uppercase tracking-wider">
-								<i class="fa-solid fa-wand-magic-sparkles text-[#005FA3]"></i>
+								<i class="fa-solid fa-wand-magic-sparkles text-[#0064B0]"></i>
 								{m.aiAnalysisHistory()}
 							</h3>
 							{#if localAiAnalyses?.length > 0}
@@ -2071,8 +2071,8 @@
 							</div>
 						{:else}
 							<div class="text-center py-6">
-								<div class="inline-block p-3 rounded-full bg-[#005FA3]/5 mb-2">
-									<i class="fa-solid fa-wand-magic-sparkles text-xl text-[#005FA3]/40"></i>
+								<div class="inline-block p-3 rounded-full bg-[#0077CC]/5 mb-2">
+									<i class="fa-solid fa-wand-magic-sparkles text-xl text-[#0064B0]/40"></i>
 								</div>
 								<p class="text-sm text-gray-500">{m.noAnalysesYet()}</p>
 							</div>
@@ -2106,7 +2106,7 @@
 							{m.saveAndContinue()}
 						</button>
 						<button
-							class="btn bg-[#005FA3] hover:bg-[#004d85] text-white font-medium px-8 py-2 rounded-lg text-sm transition-colors shadow-sm whitespace-nowrap"
+							class="btn bg-[#0A1628] hover:bg-[#1a2740] text-white font-medium px-8 py-2 rounded-lg text-sm transition-colors shadow-sm whitespace-nowrap"
 							data-testid="save-button"
 							type="submit"
 							onclick={() =>
@@ -2186,10 +2186,10 @@
 			style={isModalExpanded ? 'max-width:100%;max-height:100%;border-radius:0;' : 'width:95vw;'}
 		>
 			<!-- Modal Header -->
-			<div class="flex items-center justify-between px-6 py-4 border-b border-gray-200 bg-gradient-to-r from-[#005FA3]/5 to-white shrink-0">
+			<div class="flex items-center justify-between px-6 py-4 border-b border-gray-200 bg-[#F8FAFC] shrink-0">
 				<div class="flex items-center gap-3">
-					<div class="p-2 bg-[#005FA3]/10 rounded-lg">
-						<i class="fa-solid fa-brain text-[#005FA3] text-lg"></i>
+					<div class="p-2 bg-[#0077CC]/10 rounded-lg">
+						<i class="fa-solid fa-brain text-[#0064B0] text-lg"></i>
 					</div>
 					<div>
 						<h2 class="text-lg font-bold text-gray-800">{m.aiAnalysisReport()}</h2>
@@ -2265,14 +2265,14 @@
 					<div class="mb-6 border border-gray-200 rounded-lg overflow-hidden">
 						<div class="bg-gray-50 px-4 py-3 border-b border-gray-200">
 							<h4 class="font-semibold text-gray-700">
-								<i class="fa-solid fa-layer-group mr-2 text-[#005FA3]"></i>Evidence Sources
+								<i class="fa-solid fa-layer-group mr-2 text-[#0064B0]"></i>Evidence Sources
 							</h4>
 						</div>
 						<div class="p-4 grid grid-cols-1 md:grid-cols-2 gap-3">
 							{#each appliedControls as ac}
 								<div class="flex items-center gap-3 p-3 bg-gray-50 rounded-lg border border-gray-100">
-									<div class="w-9 h-9 rounded-lg bg-[#005FA3]/10 flex items-center justify-center flex-shrink-0">
-										<i class="fa-solid fa-shield-halved text-[#005FA3] text-sm"></i>
+									<div class="w-9 h-9 rounded-lg bg-[#0077CC]/10 flex items-center justify-center flex-shrink-0">
+										<i class="fa-solid fa-shield-halved text-[#0064B0] text-sm"></i>
 									</div>
 									<div class="flex-1 min-w-0">
 										<p class="font-medium text-gray-800 text-sm truncate">{ac.name}</p>
@@ -2302,7 +2302,7 @@
 					<div class="mb-6 border border-gray-200 rounded-lg overflow-hidden">
 						<div class="bg-gray-50 px-4 py-3 border-b border-gray-200">
 							<h4 class="font-semibold text-gray-700">
-								<i class="fa-solid fa-file-lines mr-2 text-[#005FA3]"></i>Analysis Report
+								<i class="fa-solid fa-file-lines mr-2 text-[#0064B0]"></i>Analysis Report
 							</h4>
 						</div>
 						<div class="p-4 prose prose-sm max-w-none text-gray-700">
@@ -2335,7 +2335,7 @@
 						<div class="mb-6 border border-gray-200 rounded-lg overflow-hidden">
 							<div class="bg-gray-50 px-4 py-3 border-b border-gray-200">
 								<h4 class="font-semibold text-gray-700">
-									<i class="fa-solid fa-file-lines mr-2 text-[#005FA3]"></i>Detailed Analysis
+									<i class="fa-solid fa-file-lines mr-2 text-[#0064B0]"></i>Detailed Analysis
 								</h4>
 							</div>
 							<div class="p-4">
@@ -2350,7 +2350,7 @@
 							<div class="bg-gray-50 px-4 py-3 border-b border-gray-200">
 								<h4 class="font-semibold text-gray-700 capitalize">
 									{#if sectionKey.toLowerCase().includes('question')}
-										<i class="fa-solid fa-circle-question mr-2 text-[#005FA3]"></i>
+										<i class="fa-solid fa-circle-question mr-2 text-[#0064B0]"></i>
 									{:else if sectionKey.toLowerCase().includes('gap')}
 										<i class="fa-solid fa-triangle-exclamation mr-2 text-orange-500"></i>
 									{:else if sectionKey.toLowerCase().includes('recommendation')}
@@ -2360,13 +2360,13 @@
 									{:else if sectionKey.toLowerCase().includes('weakness')}
 										<i class="fa-solid fa-circle-xmark mr-2 text-red-500"></i>
 									{:else if sectionKey.toLowerCase().includes('finding')}
-										<i class="fa-solid fa-magnifying-glass mr-2 text-[#005FA3]"></i>
+										<i class="fa-solid fa-magnifying-glass mr-2 text-[#0064B0]"></i>
 									{:else if sectionKey.toLowerCase().includes('evidence')}
-										<i class="fa-solid fa-file-lines mr-2 text-[#005FA3]"></i>
+										<i class="fa-solid fa-file-lines mr-2 text-[#0064B0]"></i>
 									{:else if sectionKey.toLowerCase().includes('assessment') || sectionKey.toLowerCase().includes('overall')}
-										<i class="fa-solid fa-gauge mr-2 text-[#005FA3]"></i>
+										<i class="fa-solid fa-gauge mr-2 text-[#0064B0]"></i>
 									{:else if sectionKey.toLowerCase().includes('control') || sectionKey.toLowerCase().includes('breakdown')}
-										<i class="fa-solid fa-shield-halved mr-2 text-[#005FA3]"></i>
+										<i class="fa-solid fa-shield-halved mr-2 text-[#0064B0]"></i>
 									{:else}
 										<i class="fa-solid fa-list mr-2 text-gray-500"></i>
 									{/if}
@@ -2392,8 +2392,8 @@
 												{@const qEvidence = getField(item, 'evidence') || getField(item, 'evidenceFound') || getField(item, 'evidenceFile')}
 												{@const qConfidence = getField(item, 'confidence')}
 												<div class="border border-gray-200 rounded-lg overflow-hidden">
-													<div class="bg-[#005FA3]/5 px-4 py-2 border-b border-gray-200 flex items-center justify-between">
-														<span class="font-semibold text-[#005FA3] text-sm">
+													<div class="bg-[#0077CC]/5 px-4 py-2 border-b border-gray-200 flex items-center justify-between">
+														<span class="font-semibold text-[#0064B0] text-sm">
 															<i class="fa-solid fa-circle-question mr-1"></i>
 															Q{qNum}
 														</span>
@@ -2418,7 +2418,7 @@
 																<div class="flex items-start gap-2">
 																	<span class="font-medium text-gray-500 shrink-0 min-w-[100px]">Source:</span>
 																	<span class="text-gray-800">
-																		<i class="fa-solid fa-shield-halved text-[#005FA3]/50 mr-1"></i>
+																		<i class="fa-solid fa-shield-halved text-[#0064B0]/50 mr-1"></i>
 																		{typeof qSource === 'object' ? JSON.stringify(qSource) : qSource}
 																	</span>
 																</div>
@@ -2492,8 +2492,8 @@
 															</div>
 														{/if}
 														{#if gRec}
-															<div class="bg-[#005FA3]/5 rounded-md p-3 border border-[#005FA3]/10">
-																<span class="font-medium text-[#005FA3]"><i class="fa-solid fa-lightbulb mr-1"></i>Recommendation: </span>
+															<div class="bg-[#0077CC]/5 rounded-md p-3 border border-[#0077CC]/10">
+																<span class="font-medium text-[#0064B0]"><i class="fa-solid fa-lightbulb mr-1"></i>Recommendation: </span>
 																<span class="text-gray-800">{gRec}</span>
 															</div>
 														{/if}
@@ -2622,9 +2622,9 @@
 
 					<!-- Note section -->
 					{#if noteText && typeof noteText === 'string'}
-						<div class="mb-6 border border-[#005FA3]/15 rounded-lg overflow-hidden">
-							<div class="bg-[#005FA3]/5 px-4 py-3 border-b border-[#005FA3]/10">
-								<h4 class="font-semibold text-[#005FA3]">
+						<div class="mb-6 border border-[#0077CC]/15 rounded-lg overflow-hidden">
+							<div class="bg-[#0077CC]/5 px-4 py-3 border-b border-[#0077CC]/10">
+								<h4 class="font-semibold text-[#0064B0]">
 									<i class="fa-solid fa-circle-info mr-2"></i>Note
 								</h4>
 							</div>
@@ -2650,9 +2650,9 @@
 			<div class="flex items-center gap-3 px-6 py-4 border-t border-gray-200 bg-gray-50 shrink-0">
 				<button
 					type="button"
-					class="btn bg-[#005FA3] text-white shadow-sm font-semibold
+					class="btn bg-[#0A1628] text-white shadow-sm font-semibold
 						disabled:opacity-50 disabled:cursor-not-allowed transition-all duration-200
-						{isApplyingResults ? 'hover:bg-[#005FA3]' : 'hover:bg-[#004d85]'}"
+						{isApplyingResults ? 'hover:bg-[#0A1628]' : 'hover:bg-[#1a2740]'}"
 				disabled={isApplyingResults}
 				onclick={() => {
 						const id = selectedAnalysis?.id || null;

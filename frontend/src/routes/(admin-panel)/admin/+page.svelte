@@ -69,7 +69,7 @@
 						<i class="fa-regular fa-clock text-gray-400 text-sm"></i>
 						<h2 class="font-semibold text-gray-900">{m.recentSessions()}</h2>
 					</div>
-					<a href="/admin" class="text-sm text-[#0077CC] hover:text-[#005fa3] font-medium flex items-center gap-1">
+					<a href="/admin" class="text-sm text-[#0077CC] hover:text-[#004F8C] font-medium flex items-center gap-1">
 						View All <i class="fa-solid fa-arrow-right text-xs"></i>
 					</a>
 				</div>
@@ -139,7 +139,7 @@
 			<div class="bg-white rounded-xl border border-gray-200 overflow-hidden">
 				<div class="flex items-center justify-between px-5 py-4 border-b border-gray-100">
 					<h2 class="font-semibold text-gray-900">{m.studioSessions()}</h2>
-					<a href="/admin/controls-studio" class="text-sm text-[#0077CC] hover:text-[#005fa3] font-medium flex items-center gap-1">
+					<a href="/admin/controls-studio" class="text-sm text-[#0077CC] hover:text-[#004F8C] font-medium flex items-center gap-1">
 						Open Studio <i class="fa-solid fa-arrow-right text-xs"></i>
 					</a>
 				</div>

@@ -844,7 +844,7 @@
 					</div>
 					<div class="flex items-center gap-3">
 						<button
-							class="text-sm text-[#0077CC] hover:text-[#005FA3] font-medium transition-colors"
+							class="text-sm text-[#0077CC] hover:text-[#004F8C] font-medium transition-colors"
 							onclick={() => {
 								if (expandedNodes.length > 0) {
 									expandedNodes = [];
@@ -997,7 +997,7 @@
 			<div class="space-y-2">
 				{#if canEditObject && !data.compliance_assessment.is_locked && page.data?.featureflags?.validation_flows}
 					<button
-						class="w-full px-4 py-3 bg-[#0077CC] text-white rounded-lg hover:bg-[#005FA3] transition-colors flex items-center justify-center gap-2 font-medium shadow-sm"
+						class="w-full px-4 py-3 bg-[#0077CC] text-white rounded-lg hover:bg-[#0A1628] transition-colors flex items-center justify-center gap-2 font-medium shadow-sm"
 						onclick={() => modalRequestValidation()}
 						data-testid="submit-assessment-button"
 					>
@@ -1008,7 +1008,7 @@
 					<Anchor
 						breadcrumbAction="push"
 						href={`${page.url.pathname}/edit?next=${page.url.pathname}`}
-						class="unstyled w-full px-4 py-3 bg-[#0077CC] text-white rounded-lg hover:bg-[#005FA3] transition-colors flex items-center justify-center gap-2 font-medium shadow-sm"
+						class="unstyled w-full px-4 py-3 bg-[#0077CC] text-white rounded-lg hover:bg-[#0A1628] transition-colors flex items-center justify-center gap-2 font-medium shadow-sm"
 						data-testid="edit-button"
 					>
 						<i class="fa-solid fa-pen-to-square w-4 h-4"></i>

@@ -279,7 +279,7 @@
 		>
 			<!-- Header -->
 			<div
-				class="bg-gradient-to-r from-[#0A1628] to-[#1a2740] px-5 py-4 flex items-center justify-between"
+				class="bg-[#0A1628] px-5 py-4 flex items-center justify-between"
 			>
 				{#if chatMode}
 					<div class="flex items-center gap-3">
@@ -406,7 +406,7 @@
 							<button
 								onclick={sendMessage}
 								disabled={!chatInput.trim() || chatLoading}
-								class="w-9 h-9 flex items-center justify-center bg-[#0077CC] text-white rounded-xl hover:bg-[#005FA3] disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+								class="w-9 h-9 flex items-center justify-center bg-[#0077CC] text-white rounded-xl hover:bg-[#0A1628] disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
 							>
 								<i class="fa-solid fa-paper-plane text-xs"></i>
 							</button>
@@ -569,7 +569,7 @@
 							disabled={selectedCollectionIds.size === 0}
 							class="w-full py-2.5 rounded-xl text-sm font-semibold transition-all duration-200 {selectedCollectionIds.size >
 							0
-								? 'bg-gradient-to-r from-[#0A1628] to-[#1a2740] text-white hover:from-[#1a2740] hover:to-[#2a3a66] shadow-md hover:shadow-lg'
+								? 'bg-[#0A1628] text-white hover:bg-[#1a2740] shadow-md hover:shadow-lg'
 								: 'bg-gray-100 text-gray-400 cursor-not-allowed'}"
 						>
 							{#if selectedCollectionIds.size > 0}
@@ -593,7 +593,7 @@
 		onclick={toggleWidget}
 		class="w-14 h-14 rounded-full shadow-lg flex items-center justify-center transition-all duration-300 hover:scale-110 active:scale-95 {isOpen
 			? 'bg-gray-700 hover:bg-gray-800'
-			: 'bg-gradient-to-r from-[#0A1628] to-[#1a2740] hover:from-[#1a2740] hover:to-[#2a3a66]'}"
+			: 'bg-[#0A1628] hover:bg-[#1a2740]'}"
 	>
 		{#if isOpen}
 			<i class="fa-solid fa-xmark text-white text-xl"></i>

@@ -8,6 +8,7 @@
   Add your theme import for your theme: "ciso-theme" here
 */
 @import '../ciso-theme.css';
+@import './design-system.css';
 
 /* ── Cairo Font — Global ────────────────────────────────────────── */
 
@@ -83,7 +84,7 @@ html[lang="ar"] {
 	::before,
 	::backdrop,
 	::file-selector-button {
-		border-color: var(--color-gray-200, currentcolor);
+		border-color: var(--border-default, currentcolor);
 	}
 }
 
@@ -110,17 +111,6 @@ html[lang="ar"] {
 			border-color: var(--color-surface-100-900) !important;
 		}
 	}
-	.input,
-	.select,
-	.multiselect,
-	.textarea {
-		background-color: var(--color-surface-100);
-	}
-
-	.checkbox,
-	.radio {
-		background-color: var(--color-surface-100);
-	}
 }
 
 @layer base {
@@ -137,155 +127,7 @@ html[lang="ar"] {
 	display: none;
 }
 
-/* ===== Muhkam Design System ===== */
-
-/* Custom brand colors */
-:root {
-	--wgrc-navy: #0A1628;
-	--wgrc-navy-light: #1a2740;
-	--wgrc-navy-dark: #1a2340;
-	--wgrc-blue: #3b82f6;
-	--wgrc-blue-dark: #2563eb;
-	--wgrc-bg: #f0f2f5;
-	--wgrc-card-border: #f3f4f6;
-}
-
-/* Card styles matching the Figma design */
-.wgrc-card {
-	@apply bg-white rounded-xl shadow-sm border border-gray-100 p-6;
-}
-
-/* Status badge styles */
-.wgrc-badge {
-	@apply inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium;
-}
-.wgrc-badge-active {
-	@apply bg-green-100 text-green-700;
-}
-.wgrc-badge-pending {
-	@apply bg-yellow-100 text-yellow-700;
-}
-.wgrc-badge-approved {
-	@apply bg-green-50 text-green-600;
-}
-.wgrc-badge-not-started {
-	@apply bg-gray-100 text-gray-600;
-}
-.wgrc-badge-in-progress {
-	@apply bg-blue-100 text-blue-700;
-}
-.wgrc-badge-done {
-	@apply bg-green-100 text-green-700;
-}
-.wgrc-badge-needs-review {
-	@apply bg-red-100 text-red-600;
-}
-
-/* Table styles matching the Figma design */
-.wgrc-table {
-	@apply w-full text-sm;
-}
-.wgrc-table thead th {
-	@apply text-xs font-semibold text-gray-500 uppercase tracking-wider py-3 px-4 text-left border-b border-gray-100;
-}
-.wgrc-table tbody td {
-	@apply py-3 px-4 text-gray-700 border-b border-gray-50;
-}
-.wgrc-table tbody tr:hover {
-	@apply bg-gray-50/50;
-}
-
-/* Status stat cards */
-.wgrc-stat-card {
-	@apply bg-white rounded-xl border border-gray-100 p-4 flex flex-col items-center justify-center gap-1 shadow-sm;
-}
-.wgrc-stat-number {
-	@apply text-3xl font-bold;
-}
-.wgrc-stat-label {
-	@apply text-xs text-gray-500 font-medium;
-}
-
-/* Button styles */
-.wgrc-btn-primary {
-	@apply bg-gradient-to-r from-[#0A1628] to-[#1a2740] text-white font-medium rounded-lg shadow-sm;
-	transition: all 0.2s ease;
-}
-.wgrc-btn-primary:hover {
-	@apply from-[#1a2740] to-[#2a3a66];
-}
-
-.wgrc-btn-secondary {
-	@apply bg-white border border-gray-200 text-gray-700 font-medium rounded-lg shadow-sm;
-	transition: all 0.2s ease;
-}
-.wgrc-btn-secondary:hover {
-	@apply bg-gray-50 border-gray-300;
-}
-
-.wgrc-btn-danger {
-	@apply bg-gradient-to-r from-red-500 to-red-600 text-white font-medium rounded-lg shadow-sm;
-	transition: all 0.2s ease;
-}
-.wgrc-btn-danger:hover {
-	@apply from-red-600 to-red-700;
-}
-
-/* Improved form input styles */
-.wgrc-input {
-	@apply w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-lg text-sm text-gray-700;
-	@apply focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-400 focus:bg-white;
-	transition: all 0.2s ease;
-}
-
-/* Modal styles */
-.wgrc-modal {
-	@apply bg-white rounded-2xl shadow-2xl border border-gray-100;
-}
-
-/* Override ALL Skeleton preset-filled buttons to match navy */
-[class*="preset-filled-primary"],
-[class*="preset-filled-secondary"],
-.preset-filled-primary-500,
-.preset-filled-secondary-500 {
-	background-color: #0A1628 !important;
-	background-image: linear-gradient(to right, #0A1628, #1a2740) !important;
-	color: white !important;
-}
-[class*="preset-filled-primary"]:hover,
-[class*="preset-filled-secondary"]:hover,
-.preset-filled-primary-500:hover,
-.preset-filled-secondary-500:hover {
-	background-color: #1a2740 !important;
-	background-image: linear-gradient(to right, #1a2740, #2a3a66) !important;
-}
-
-[class*="preset-filled-tertiary"],
-.preset-filled-tertiary-500 {
-	background-color: #1a2740 !important;
-	background-image: linear-gradient(to right, #1a2740, #2a3a66) !important;
-	color: white !important;
-}
-[class*="preset-filled-tertiary"]:hover,
-.preset-filled-tertiary-500:hover {
-	background-color: #2a3a66 !important;
-	background-image: linear-gradient(to right, #2a3a66, #3a4a76) !important;
-}
-
-/* Override Skeleton preset-tonal to match sidebar navy */
-[class*="preset-tonal-primary"],
-[class*="preset-tonal-secondary"],
-.preset-tonal-primary,
-.preset-tonal-secondary {
-	background-color: rgba(10, 22, 40, 0.1) !important;
-	color: #0A1628 !important;
-}
-[class*="preset-tonal-primary"]:hover,
-[class*="preset-tonal-secondary"]:hover,
-.preset-tonal-primary:hover,
-.preset-tonal-secondary:hover {
-	background-color: rgba(10, 22, 40, 0.2) !important;
-}
+/* ===== Muhkam Design System: tokens and wgrc-* classes live in design-system.css ===== */
 
 /* Sidebar accordion override for dark theme */
 .sidebar [data-accordion] button[data-accordion-control] {
@@ -333,10 +175,6 @@ select {
 	padding-right: 8px !important;
 }
 
-/* Smooth page transitions */
-.wgrc-transition {
-	transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-}
 
 /* space-x uses physical margins — reverse it under RTL */
 [dir="rtl"] .space-x-1 > :not([hidden]) ~ :not([hidden]),

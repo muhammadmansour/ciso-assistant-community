@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Skeleton from '$lib/components/utils/Skeleton.svelte';
 	import { browser } from '$app/environment';
 	import { enhance } from '$app/forms';
 	import { invalidateAll } from '$app/navigation';
@@ -559,9 +560,7 @@
 								</div>
 							{/if}
 						{:else}
-							<span data-testid="loading-field">
-								{m.loading()}...
-							</span>
+							<div data-testid="loading-field"><Skeleton variant="block" class="h-64" /></div>
 						{/if}
 					</div>
 				</Tabs.Panel>
@@ -833,7 +832,7 @@
 								</p>
 							</div>
 							<button
-								class="btn bg-gradient-to-r from-[#005FA3] to-[#004d85] text-white hover:from-[#004d85] hover:to-[#003d6b] disabled:opacity-50"
+								class="btn bg-[#0A1628] text-white hover:bg-[#1a2740] disabled:opacity-50"
 								onclick={() => runAuditAnalysis()}
 								disabled={auditLoading}
 							>

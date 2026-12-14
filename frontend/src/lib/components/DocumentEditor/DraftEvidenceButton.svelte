@@ -33,7 +33,7 @@
 {#if visible}
 	<button
 		type="button"
-		class="btn self-end my-auto border border-[#1D53DA]/30 bg-[#1D53DA] text-white shadow-sm hover:bg-[#1846B8]"
+		class="btn self-end my-auto border border-[#0077CC]/30 bg-[#0A1628] text-white shadow-sm hover:bg-[#1846B8]"
 		data-testid="draft-evidence-button"
 		onclick={newDocument}
 	>

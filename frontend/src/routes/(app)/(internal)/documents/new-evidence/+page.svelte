@@ -1244,7 +1244,7 @@
 		author: m.evdOriginAuthor
 	};
 	const ORIGIN_STYLES: Record<Origin, string> = {
-		template: 'bg-[#EAF1FF] text-[#1D53DA]',
+		template: 'bg-[#EAF1FF] text-[#0064B0]',
 		requirement: 'bg-[#F1EEFF] text-[#4F3BD8]',
 		default: 'bg-gray-100 text-gray-700',
 		author: 'bg-green-50 text-green-800'
@@ -2470,7 +2470,7 @@
 	<!-- Header -->
 	<header class="flex items-center justify-between gap-4 border-b border-gray-200 px-4 py-2">
 		<nav class="min-w-0 truncate text-sm">
-			<a href="/documents" class="text-gray-500 hover:text-[#1D53DA]">{m.documents()}</a>
+			<a href="/documents" class="text-gray-500 hover:text-[#004F8C]">{m.documents()}</a>
 			<span class="text-gray-400">›</span>
 			<span class="font-semibold text-gray-900">{name || m.evdNewEvidenceDocument()}</span>
 		</nav>
@@ -2602,7 +2602,7 @@
 									{:else}
 										<button
 											type="button"
-											class="flex min-w-0 flex-1 gap-1.5 text-start text-gray-700 hover:text-[#1D53DA]"
+											class="flex min-w-0 flex-1 gap-1.5 text-start text-gray-700 hover:text-[#004F8C]"
 											onclick={() => jumpTo(h)}
 											>{#if outlineNums[h]}<span class="shrink-0 tabular-nums text-gray-400"
 													>{outlineNums[h]}.</span
@@ -2653,7 +2653,7 @@
 								<span class="w-4 shrink-0 text-gray-400">{i + 1}.</span>
 								<button
 									type="button"
-									class="min-w-0 flex-1 text-start text-gray-700 hover:text-[#1D53DA]"
+									class="min-w-0 flex-1 text-start text-gray-700 hover:text-[#004F8C]"
 									onclick={() => jumpToSection(section.id)}
 									>{section.title || m.evdSectionTitle()}</button
 								>
@@ -2753,7 +2753,7 @@
 							role="tab"
 							aria-selected={ribbonTab === tab.key}
 							class="border-b-2 px-2 py-1.5 {ribbonTab === tab.key
-								? 'border-[#1D53DA] font-semibold text-gray-900'
+								? 'border-[#0077CC] font-semibold text-gray-900'
 								: 'border-transparent text-gray-600 hover:text-gray-900'}"
 							onclick={() => (ribbonTab = tab.key)}>{tab.label()}</button
 						>
@@ -2994,7 +2994,7 @@
 					{#if showBrief}
 						<!-- Prompt card -->
 						<section
-							class="rounded-xl border border-[#1D53DA]/40 p-4 shadow-sm"
+							class="rounded-xl border border-[#0077CC]/40 p-4 shadow-sm"
 							data-testid="prompt-card"
 						>
 							<h2 class="font-semibold text-gray-900">{m.evdWhatDoYouNeed()}</h2>
@@ -3034,7 +3034,7 @@
 
 							{#if startFrom}
 								<p
-									class="mt-2 inline-flex items-center gap-2 rounded bg-[#EAF1FF] px-2 py-1 text-xs text-[#1D53DA]"
+									class="mt-2 inline-flex items-center gap-2 rounded bg-[#EAF1FF] px-2 py-1 text-xs text-[#0064B0]"
 								>
 									{m.evdStartingFrom({ name: startFrom.name })}
 									<button type="button" aria-label={m.remove()} onclick={() => (startFromKey = '')}
@@ -3098,7 +3098,7 @@
 												}}
 											>
 												<i
-													class="fa-solid fa-check w-4 text-[#1D53DA] {templateRef === template.id
+													class="fa-solid fa-check w-4 text-[#0064B0] {templateRef === template.id
 														? ''
 														: 'invisible'}"
 												></i>
@@ -3122,7 +3122,7 @@
 											data-testid="template-none"
 										>
 											<i
-												class="fa-solid fa-check w-4 text-[#1D53DA] {templateRef
+												class="fa-solid fa-check w-4 text-[#0064B0] {templateRef
 													? 'invisible'
 													: ''}"
 											></i>{m.evdNoTemplate()}
@@ -3347,7 +3347,7 @@
 
 						{#if existingEvidence && !noticeDismissed && !startFrom}
 							<aside
-								class="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[#1D53DA]/20 bg-[#EAF1FF] px-4 py-3 text-xs text-[#0A1628]"
+								class="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[#0077CC]/20 bg-[#EAF1FF] px-4 py-3 text-xs text-[#0A1628]"
 								data-testid="existing-evidence-notice"
 							>
 								<p>
@@ -3717,7 +3717,7 @@
 					{:else if (planned || proposed) && showBrief}
 						<button
 							type="button"
-							class="mt-4 text-xs text-[#1D53DA] hover:underline"
+							class="mt-4 text-xs text-[#0064B0] hover:underline"
 							onclick={() => (showBrief = false)}>{m.evdBackToEditing()}</button
 						>
 					{/if}
@@ -3852,7 +3852,7 @@
 						role="tab"
 						aria-selected={sideTab === 'assistant'}
 						class="flex items-center justify-center gap-1.5 border-b-2 py-2 {sideTab === 'assistant'
-							? 'border-[#1D53DA] font-semibold'
+							? 'border-[#0077CC] font-semibold'
 							: 'border-transparent text-gray-600'}"
 						onclick={() => (sideTab = 'assistant')}
 						><i class="fa-solid fa-wand-magic-sparkles text-xs"></i>{m.evdAssistant()}</button
@@ -3862,7 +3862,7 @@
 						role="tab"
 						aria-selected={sideTab === 'library'}
 						class="flex items-center justify-center gap-1.5 border-b-2 py-2 {sideTab === 'library'
-							? 'border-[#1D53DA] font-semibold'
+							? 'border-[#0077CC] font-semibold'
 							: 'border-transparent text-gray-600'}"
 						onclick={() => (sideTab = 'library')}
 						><i class="fa-solid fa-book text-xs"></i>{m.library()}
@@ -3873,7 +3873,7 @@
 						role="tab"
 						aria-selected={sideTab === 'comments'}
 						class="flex items-center justify-center gap-1.5 border-b-2 py-2 {sideTab === 'comments'
-							? 'border-[#1D53DA] font-semibold'
+							? 'border-[#0077CC] font-semibold'
 							: 'border-transparent text-gray-600'}"
 						onclick={() => (sideTab = 'comments')}
 						data-testid="comments-tab"

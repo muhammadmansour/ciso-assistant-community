@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Skeleton from '$lib/components/utils/Skeleton.svelte';
 	import { Popover } from '@skeletonlabs/skeleton-svelte';
 	import { run } from 'svelte/legacy';
 
@@ -598,10 +599,10 @@
 		     Shows during initial load AND subsequent refetches (filter changes,
 		     pagination, sort). Pointer events disabled so it never blocks UI. -->
 		<div
-			class="absolute top-0 inset-x-0 h-0.5 z-30 pointer-events-none overflow-hidden bg-blue-100/60"
+			class="absolute top-0 inset-x-0 h-0.5 z-30 pointer-events-none overflow-hidden bg-[#0A1628]/10"
 			aria-hidden="true"
 		>
-			<div class="model-table-indeterminate-bar absolute h-full bg-blue-500"></div>
+			<div class="model-table-indeterminate-bar absolute h-full bg-[#0A1628]"></div>
 		</div>
 	{/if}
 	<header class="flex justify-between items-center gap-8 p-3 border-b border-gray-100">
@@ -1031,16 +1032,8 @@
 		<!-- Full overlay shown only while the table is empty AND fetching, i.e.
 		     the initial load. Once any rows exist, refetches show only the slim
 		     top bar so the user can still see (and act on) previous data. -->
-		<div
-			class="absolute inset-0 flex items-center justify-center bg-white/70 backdrop-blur-[1px] z-20"
-			role="status"
-			aria-live="polite"
-			aria-label={m.loading()}
-		>
-			<div class="flex flex-col items-center gap-3 text-gray-500">
-				<i class="fa-solid fa-circle-notch fa-spin text-3xl text-blue-500"></i>
-				<span class="text-sm font-medium">{m.loading()}…</span>
-			</div>
+		<div class="absolute inset-0 z-20 bg-white overflow-hidden">
+			<Skeleton variant="table" rows={Math.min(numberRowsPerPage, 8)} columns={Math.min(Math.max(Object.keys(tableSource?.head ?? {}).length, 3), 6)} />
 		</div>
 	{/if}
 </div>

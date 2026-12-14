@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Skeleton from '$lib/components/utils/Skeleton.svelte';
 	import { browser } from '$app/environment';
 	import ConfirmModal from '$lib/components/Modals/ConfirmModal.svelte';
 	import { getModelInfo } from '$lib/utils/crud.js';
@@ -142,9 +143,7 @@
 				</div>
 			{/if}
 		{:else}
-			<span data-testid="loading-field">
-				{m.loading()}...
-			</span>
+			<div data-testid="loading-field"><Skeleton variant="block" class="h-64" /></div>
 		{/if}
 	</div>
 {/if}
