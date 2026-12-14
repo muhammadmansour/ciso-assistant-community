@@ -70,7 +70,7 @@ TEMPLATE_ROW_MODELS: dict[ModelType, dict[str, str]] = {
     ModelType.FOLDER: {"Folder": "iam.Folder"},
     ModelType.REFERENCE_CONTROL: {"Reference Controls": "core.ReferenceControl"},
     ModelType.THREAT: {"Threats": "core.Threat"},
-    ModelType.VULNERABILITY: {"RA CISO": "core.Vulnerability"},
+    ModelType.VULNERABILITY: {"Vulnerabilities": "core.Vulnerability"},
     ModelType.SECURITY_EXCEPTION: {"Sheet1": "core.SecurityException"},
     ModelType.INCIDENT: {"Sheet1": "core.Incident"},
     ModelType.ELEMENTARY_ACTION: {"Sheet1": "ebios_rm.ElementaryAction"},
@@ -97,6 +97,14 @@ TEMPLATE_ROW_MODELS: dict[ModelType, dict[str, str]] = {
     },
 }
 
+# Former template sheet names, still found in mappings saved before a rename.
+LEGACY_SHEET_NAMES = {"RA CISO": "Vulnerabilities"}
+
+
+def _current_sheet(name):
+    return LEGACY_SHEET_NAMES.get(name, name)
+
+
 # Consumers declaring alternative column names (SOURCE_KEY_MAP).
 ALIAS_SOURCES = {
     ModelType.ASSET: AssetRecordConsumer,
@@ -112,7 +120,7 @@ EXTRA_COLUMNS: dict[ModelType, dict[str, list[str]]] = {
     ModelType.APPLIED_CONTROL: {"Sheet1": ["owner"]},
     ModelType.POLICY: {"Sheet1": ["owner"]},
     ModelType.METRIC_INSTANCE: {"Metric instances": ["owner"]},
-    ModelType.VULNERABILITY: {"RA CISO": ["owner"]},
+    ModelType.VULNERABILITY: {"Vulnerabilities": ["owner"]},
     # Read by the mapped import only: becomes a completed past occurrence.
     ModelType.TASK_TEMPLATE: {"Summary": ["last_done"]},
 }
@@ -819,7 +827,7 @@ def apply_saved(
     know get fresh suggestions. None when the entry's target no longer exists."""
     try:
         model_type = ModelType(entry["model_type"])
-        targets = _target_columns(model_type, entry["target"])
+        targets = _target_columns(model_type, _current_sheet(entry["target"]))
     except (ValueError, KeyError, StopIteration):
         return None
     valid_keys = {t.key for t in targets}
@@ -849,7 +857,10 @@ def apply_saved(
         if k in valid_keys and k not in keys.values()
     }
     return {
-        "target": {"model_type": model_type.value, "sheet": entry["target"]},
+        "target": {
+            "model_type": model_type.value,
+            "sheet": _current_sheet(entry["target"]),
+        },
         "mapping": {"columns": columns, "values": values, "defaults": defaults},
         "new_columns": [p.header for p in new],
     }
@@ -925,7 +936,10 @@ def analyze(
                     "new_columns": applied["new_columns"],
                 }
         target = (
-            {"model_type": chosen["model_type"], "sheet": chosen["sheet"]}
+            {
+                "model_type": chosen["model_type"],
+                "sheet": _current_sheet(chosen["sheet"]),
+            }
             if chosen.get("model_type")
             else (candidates[0] if candidates else None)
         )
@@ -1012,7 +1026,7 @@ def parse_steps(payload: Any) -> list[ImportStep]:
                 isinstance(v, dict) for v in values.values()
             ):
                 raise TypeError("InvalidMapping: values")
-            target = raw_sheet.get("target")
+            target = _current_sheet(raw_sheet.get("target"))
             if target not in templates:
                 raise ValueError(f"UnknownTargetSheet: {target}")
             unknown = set(columns.values()) - set(templates[target])
