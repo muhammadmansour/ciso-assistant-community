@@ -10956,31 +10956,9 @@ class RequirementAssessmentViewSet(BaseModelViewSet):
 
             return _no_indexed_documents_response(evidences_status, enqueued_count)
 
-        # 3. Extract questions from the requirement (skip excluded ones)
-        questions = []
-        excluded_question_count = 0
-        if requirement.questions:
-            if isinstance(requirement.questions, dict):
-                for q_key, q_val in requirement.questions.items():
-                    if isinstance(q_val, dict):
-                        if q_val.get('excluded') is True:
-                            excluded_question_count += 1
-                            continue
-                        if 'text' in q_val:
-                            questions.append(q_val['text'])
-                    elif isinstance(q_val, str):
-                        questions.append(q_val)
-            elif isinstance(requirement.questions, list):
-                for q in requirement.questions:
-                    if isinstance(q, dict):
-                        if q.get('excluded') is True:
-                            excluded_question_count += 1
-                            continue
-                        questions.append(q.get('text', ''))
-                    else:
-                        questions.append(q)
-        questions = list(dict.fromkeys([q for q in questions if q]))
-        print(f"[RA-AI-ANALYSIS] Questions extracted: {len(questions)} (excluded: {excluded_question_count})")
+        # 3. The requirement's questions are deliberately NOT sent to Muraji: the
+        #    analysis judges the evidence against the requirement itself, its
+        #    typical evidence and admin notes only.
 
         # 4. Extract typical evidence (skip lines marked [EXCLUDED])
         typical_evidence = []
@@ -11096,7 +11074,6 @@ class RequirementAssessmentViewSet(BaseModelViewSet):
             }
         print(f"[RA-AI-ANALYSIS] Scoring: include={include_scoring} scale={scoring and (scoring['min_score'], scoring['max_score'])}")
 
-        # Send questions as plain strings — the Muraji API expects a string array, not objects
         request_body = {
             'assessment_type': 'requirement',
             'applied_control': {
@@ -11113,7 +11090,6 @@ class RequirementAssessmentViewSet(BaseModelViewSet):
                 'evidences': gemini_documents,
             },
             'requirements': requirements_context,
-            'questions': questions,
             'typical_evidence': typical_evidence,
             'admin_notes': admin_notes,
             'analysis_config': {
@@ -11139,7 +11115,6 @@ class RequirementAssessmentViewSet(BaseModelViewSet):
         muraji_url = MURAJI_ANALYSIS_API_URL
 
         print(f"[RA-AI-ANALYSIS] Sending to {muraji_url}")
-        print(f"[RA-AI-ANALYSIS] Questions: {questions}")
         print(f"[RA-AI-ANALYSIS] Typical evidence: {typical_evidence}")
         print(f"[RA-AI-ANALYSIS] Admin notes: {admin_notes}")
         print(f"[RA-AI-ANALYSIS] Indexed documents count: {len(gemini_documents)}")
@@ -11181,7 +11156,6 @@ class RequirementAssessmentViewSet(BaseModelViewSet):
 
             # ── Parse AI results using shared helpers (no auto-write to RA) ──
             from core.ai_analysis_helpers import (
-                extract_question_answers,
                 find_compliance_status,
                 derive_compliance_result,
                 build_observation_text,
@@ -11189,8 +11163,8 @@ class RequirementAssessmentViewSet(BaseModelViewSet):
                 compute_proposed_status,
             )
 
-            question_answers = extract_question_answers(result, questions)
-            print(f"[RA-AI-ANALYSIS] Extracted question_answers: {question_answers}")
+            # No questions are sent, so there are no answers to map back.
+            question_answers = {}
 
             # Derive proposed field values (but do NOT write them to the RA)
             compliance_status_val = find_compliance_status(result)
