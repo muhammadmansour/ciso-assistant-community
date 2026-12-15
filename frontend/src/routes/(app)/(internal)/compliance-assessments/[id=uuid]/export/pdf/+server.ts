@@ -2,11 +2,12 @@ import { BASE_API_URL } from '$lib/utils/constants';
 
 import { error } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
-export const GET: RequestHandler = async ({ fetch, params }) => {
+import { scopeFileSuffix, scopeQuery } from '$lib/utils/exportScope';
+export const GET: RequestHandler = async ({ fetch, params, url }) => {
 	const URLModel = 'compliance-assessments';
 	const endpoint = `${BASE_API_URL}/${URLModel}/${params.id}/assessment_pdf/`;
 
-	const res = await fetch(endpoint);
+	const res = await fetch(`${endpoint}${scopeQuery(url)}`);
 	if (!res.ok) {
 		let detail = 'Error fetching the PDF file';
 		try {
@@ -25,7 +26,7 @@ export const GET: RequestHandler = async ({ fetch, params }) => {
 		error(res.status, detail);
 	}
 
-	const fileName = `assessment-${params.id}.pdf`;
+	const fileName = `assessment-${params.id}${scopeFileSuffix(url)}.pdf`;
 
 	return new Response(res.body, {
 		headers: {

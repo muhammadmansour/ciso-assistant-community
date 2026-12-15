@@ -1,6 +1,7 @@
 import { BASE_API_URL } from '$lib/utils/constants';
 import { error } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
+import { scopeFileSuffix, scopeQuery } from '$lib/utils/exportScope';
 
 // Remove unsafe characters and normalize the filename (but keep Unicode letters)
 function sanitizeFileName(name: string): string {
@@ -20,7 +21,7 @@ function formatDateForFilename(date: Date = new Date()): string {
 	return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}_${pad(date.getHours())}-${pad(date.getMinutes())}-${pad(date.getSeconds())}`;
 }
 
-export const GET: RequestHandler = async ({ fetch, params }) => {
+export const GET: RequestHandler = async ({ fetch, params, url }) => {
 	const URLModel = 'compliance-assessments';
 	const endpoint = `${BASE_API_URL}/${URLModel}/${params.id}/export/`;
 
@@ -33,7 +34,7 @@ export const GET: RequestHandler = async ({ fetch, params }) => {
 	const namePart = `${compliance_assessment.name}-${compliance_assessment.framework.str}`;
 	const datePart = formatDateForFilename(); // e.g. 2025-06-26_16-45-12
 	const sanitizedName = sanitizeFileName(namePart);
-	const finalFileName = `${sanitizedName}-${datePart}.zip`;
+	const finalFileName = `${sanitizedName}${scopeFileSuffix(url)}-${datePart}.zip`;
 	const urlEncodedFileName = encodeURIComponent(finalFileName);
 	// HTTP headers are Latin-1 only; non-ASCII names live in filename* above
 	const asciiFileName = finalFileName
@@ -42,7 +43,7 @@ export const GET: RequestHandler = async ({ fetch, params }) => {
 		.replace(/^-/, '');
 
 	// Fetch the ZIP blob
-	const res = await fetch(endpoint);
+	const res = await fetch(`${endpoint}${scopeQuery(url)}`);
 	if (!res.ok) {
 		let detail = '';
 		try {
