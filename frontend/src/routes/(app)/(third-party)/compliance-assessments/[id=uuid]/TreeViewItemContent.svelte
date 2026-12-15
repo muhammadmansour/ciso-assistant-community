@@ -28,6 +28,8 @@
 		resultCounts: Record<string, number> | undefined;
 		assessable: boolean;
 		max_score: number;
+		/** Opens the export dialog with this node's branch selected. */
+		onExportSection?: (urn: string) => void;
 		[key: string]: any;
 	}
 
@@ -46,6 +48,7 @@
 		resultCounts,
 		assessable,
 		max_score,
+		onExportSection = undefined,
 		...rest
 	}: Props = $props();
 
@@ -180,7 +183,7 @@
 </script>
 
 {#if !displayOnlyAssessableNodes || assessable || hasAssessableChildren}
-	<div class="flex flex-row justify-between space-x-8">
+	<div class="group/row flex flex-row justify-between space-x-8">
 		<div class="flex flex-1 justify-center max-w-[80ch] flex-col">
 			<div class="flex flex-row space-x-2 items-center" style="font-weight: 300;">
 				<div>
@@ -228,6 +231,22 @@
 						</p>
 					{/if}
 				</div>
+				{#if onExportSection && children && Object.keys(children).length > 0 && rest.urn}
+					<button
+						type="button"
+						class="shrink-0 rounded-md px-1.5 py-1 text-xs text-gray-400 opacity-0 transition-opacity hover:bg-gray-100 hover:text-[#005FA3] focus:opacity-100 group-hover/row:opacity-100"
+						title={m.exportThisSection()}
+						aria-label={m.exportThisSection()}
+						data-testid="export-section-button"
+						onclick={(e) => {
+							e.preventDefault();
+							e.stopPropagation();
+							onExportSection(rest.urn);
+						}}
+					>
+						<i class="fa-solid fa-download"></i>
+					</button>
+				{/if}
 				{#if !assessable}
 					<div class="flex flex-row items-end items-middle text-xs mr-2" style="width:6rem">
 						{#each orderedResultPercentages as rp}

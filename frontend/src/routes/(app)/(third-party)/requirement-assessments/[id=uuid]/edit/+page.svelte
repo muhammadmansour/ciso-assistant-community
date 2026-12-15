@@ -2287,7 +2287,6 @@
 				<!-- Structured sections (if response is JSON object) -->
 				{#if typeof result === 'object' && !markdownText}
 					{@const detailedAnalysis = getScalarField(result, 'detailedAnalysis', 'detailed_analysis', 'detailedanalysis')}
-					{@const noteText = getScalarField(result, 'note', 'notes')}
 
 					<!-- Summary text -->
 					{#if summaryText && typeof summaryText === 'string'}
@@ -2303,22 +2302,9 @@
 						</div>
 					{/if}
 
-					<!-- Detailed Analysis text -->
-					{#if detailedAnalysis && typeof detailedAnalysis === 'string'}
-						<div class="mb-6 border border-gray-200 rounded-lg overflow-hidden">
-							<div class="bg-gray-50 px-4 py-3 border-b border-gray-200">
-								<h4 class="font-semibold text-gray-700">
-									<i class="fa-solid fa-file-lines mr-2 text-[#005FA3]"></i>Detailed Analysis
-								</h4>
-							</div>
-							<div class="p-4">
-								<p class="text-gray-700 whitespace-pre-wrap leading-relaxed">{detailedAnalysis}</p>
-							</div>
-						</div>
-					{/if}
-
-					<!-- Ordered sections -->
-					{#each getOrderedSections(result) as [sectionKey, sectionValue]}
+					<!-- Ordered sections: the report shows only Gaps (plus the summary bar,
+					     evidence sources and summary above). -->
+					{#each getOrderedSections(result).filter(([k]) => k.toLowerCase().includes('gap')) as [sectionKey, sectionValue]}
 						<div class="mb-6 border border-gray-200 rounded-lg overflow-hidden">
 							<div class="bg-gray-50 px-4 py-3 border-b border-gray-200">
 								<h4 class="font-semibold text-gray-700 capitalize">
@@ -2592,20 +2578,6 @@
 							</div>
 						</div>
 					{/each}
-
-					<!-- Note section -->
-					{#if noteText && typeof noteText === 'string'}
-						<div class="mb-6 border border-[#005FA3]/15 rounded-lg overflow-hidden">
-							<div class="bg-[#005FA3]/5 px-4 py-3 border-b border-[#005FA3]/10">
-								<h4 class="font-semibold text-[#005FA3]">
-									<i class="fa-solid fa-circle-info mr-2"></i>Note
-								</h4>
-							</div>
-							<div class="p-4">
-								<p class="text-gray-700 text-sm whitespace-pre-wrap">{noteText}</p>
-							</div>
-						</div>
-					{/if}
 
 					<!-- Fallback: if no sections were rendered, show raw -->
 					{#if getOrderedSections(result).length === 0 && !summaryText && !detailedAnalysis}

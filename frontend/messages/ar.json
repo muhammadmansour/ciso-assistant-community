@@ -5194,5 +5194,22 @@
 	"issuingAuthority": "جهة الإصدار",
 	"inForce": "نافذ",
 	"amended": "معدّل",
-	"repealed": "ملغى"
+	"repealed": "ملغى",
+	"exportSectionsEllipsis": "تصدير أقسام محددة…",
+	"exportThisSection": "تصدير هذا القسم",
+	"exportAssessmentTitle": "تصدير التقييم",
+	"exportScope": "النطاق",
+	"exportWholeAssessment": "التقييم كاملًا",
+	"exportSelectedSections": "أقسام محددة",
+	"exportSearchSections": "ابحث بالرقم أو الاسم",
+	"exportClearSelection": "مسح",
+	"exportNoMatches": "لا توجد أقسام مطابقة لبحثك.",
+	"exportSelectionSummary": "الأقسام المحددة: {sections} · المتطلبات: {requirements}",
+	"exportNothingSelected": "اختر قسمًا واحدًا على الأقل.",
+	"exportFormat": "الصيغة",
+	"exportDepth": "التضمين حتى",
+	"exportAllLevels": "جميع المستويات",
+	"exportLevel": "المستوى {level}",
+	"exportFormatZip": "ZIP (ملفات الأدلة)",
+	"exportWordWholeOnly": "يغطي تقرير Word التقييم كاملًا دائمًا، لذا لا يتاح عند تحديد أقسام."
 }
