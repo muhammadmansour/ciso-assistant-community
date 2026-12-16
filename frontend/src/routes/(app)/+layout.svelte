@@ -129,7 +129,7 @@
 		let modal: ModalSettings = {
 			type: 'component',
 			component: modalComponent,
-			title: m.quickStart()
+			title: m.startAudit()
 		};
 		modalStore.trigger(modal);
 	}
@@ -235,6 +235,25 @@
 	<div class="transition-all duration-300 {classesSidebarOpen(sidebarOpen)} px-6 pt-4">
 		<Breadcrumbs />
 		<div class="mt-2 mb-4">
+			{#if $page.data?.titleIcon}
+				<!-- Pages can opt into an icon + one-line summary next to their title -->
+				<div class="flex items-center gap-3">
+					<span
+						class="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#0077CC]/10 text-[#0064B0] ring-1 ring-inset ring-[#0077CC]/15"
+						aria-hidden="true"
+					>
+						<i class="{$page.data.titleIcon} text-lg"></i>
+					</span>
+					<div class="min-w-0">
+						<h1 class="text-2xl font-bold tracking-tight text-[#0A1628]" id="page-title">
+							{safeTranslate(displayTitle)}
+						</h1>
+						{#if $page.data?.subtitle}
+							<p class="mt-0.5 text-sm text-slate-500">{$page.data.subtitle}</p>
+						{/if}
+					</div>
+				</div>
+			{:else}
 			<h1 class="text-2xl font-bold text-gray-900" id="page-title">
 				{safeTranslate(displayTitle)}
 			</h1>
@@ -247,6 +266,7 @@
 				<p class="text-xs text-gray-400 mt-0.5 italic">
 					{safeTranslate(displayModelDescription)}
 				</p>
+			{/if}
 			{/if}
 		</div>
 	</div>

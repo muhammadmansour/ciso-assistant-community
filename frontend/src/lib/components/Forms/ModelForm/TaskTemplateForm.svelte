@@ -306,6 +306,17 @@
 		bind:cachedValue={formDataCache['findings_assessment']}
 		label={m.findingsAssessment()}
 	/>
+
+	<AutocompleteSelect
+		multiple
+		{form}
+		optionsEndpoint="incidents"
+		optionsExtraFields={[['folder', 'str']]}
+		field="incidents"
+		cacheLock={cacheLocks['incidents']}
+		bind:cachedValue={formDataCache['incidents']}
+		label={m.incidents()}
+	/>
 	<MarkdownField
 		{form}
 		field="observation"

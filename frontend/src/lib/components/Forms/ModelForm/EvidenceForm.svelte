@@ -84,7 +84,19 @@
 {/if}
 <HiddenInput {form} field="findings" />
 <HiddenInput {form} field="findings_assessments" />
-<HiddenInput {form} field="timeline_entries" />
+<!-- Link the evidence to incident timeline events; each option shows its incident. -->
+<AutocompleteSelect
+	{form}
+	multiple
+	optionsEndpoint="timeline-entries"
+	optionsLabelField="entry"
+	optionsExtraFields={[['incident', 'str']]}
+	field="timeline_entries"
+	label={m.evidenceTimelineEvents()}
+	helpText={m.evidenceTimelineEventsHelp()}
+	cacheLock={cacheLocks['timeline_entries']}
+	bind:cachedValue={formDataCache['timeline_entries']}
+/>
 <HiddenInput {form} field="contracts" />
 
 {#if context !== 'edit'}

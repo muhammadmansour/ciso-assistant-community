@@ -37,7 +37,10 @@
 		type ModalStore
 	} from '$lib/components/Modals/stores';
 	import type { TableSource } from '$lib/components/ModelTable/types';
-	import { Popover } from '@skeletonlabs/skeleton-svelte';
+	import { Popover, Tabs } from '@skeletonlabs/skeleton-svelte';
+	import ModelTable from '$lib/components/ModelTable/ModelTable.svelte';
+	import CorrectiveActionReviews from '$lib/components/Incidents/CorrectiveActionReviews.svelte';
+	import { getListViewFields } from '$lib/utils/table';
 
 	interface Props {
 		data: PageData;
@@ -62,7 +65,10 @@
 		validators: zod(schema),
 		taintedMessage: false,
 		validationMethod: 'auto',
-		onUpdated: () => {
+		onUpdated: ({ form }) => {
+			// Only reset after a successful save: a rejected entry keeps what the
+			// user typed and the evidence they picked, next to the field errors.
+			if (!form.valid) return;
 			createModalCache.deleteCache(model.urlModel);
 			_form.form.update((current) => ({
 				...current,
@@ -182,6 +188,53 @@
 	});
 
 	let exportPopupOpen = $state(false);
+
+	// Timeline / Tasks tabs. Tasks are task templates linked to this incident
+	// (e.g. corrective actions); new ones are created already linked to it.
+	let activeTab = $state('timeline');
+	const tasksModel = data.relatedModels['task-templates'];
+	// Read-only tabs for everything linked to the incident. Links set on the
+	// incident are changed from its edit form; evidence comes through events.
+	const linkTabs = [
+		{ urlModel: 'risk-scenarios', filter: 'incidents', icon: 'fa-triangle-exclamation', label: m.riskScenarios(), linked: 'risk_scenarios' },
+		{ urlModel: 'assets', filter: 'incidents', icon: 'fa-gem', label: m.assets(), linked: 'assets' },
+		{ urlModel: 'threats', filter: 'incidents', icon: 'fa-bolt', label: m.threats(), linked: 'threats' },
+		{ urlModel: 'entities', filter: 'incidents', icon: 'fa-building', label: m.entities(), linked: 'entities' },
+		{ urlModel: 'evidences', filter: 'timeline_entries__incident', icon: 'fa-file-shield', label: m.evidences(), linked: null }
+	]
+		.map((t) => ({
+			...t,
+			model: data.relatedModels[t.urlModel],
+			fields: getListViewFields({ key: t.urlModel, featureFlags: page.data?.featureflags }).body.filter(
+				(v: string) => v !== 'incidents'
+			)
+		}))
+		.filter((t) => t.model?.table);
+	function linkCount(t: (typeof linkTabs)[number]): number {
+		return t.linked ? (data.data[t.linked]?.length ?? 0) : (t.model.table.body?.length ?? 0);
+	}
+	const tasksFields = getListViewFields({
+		key: 'task-templates',
+		featureFlags: page.data?.featureflags
+	}).body.filter((v: string) => v !== 'incidents');
+
+	function modalCreateTask(): void {
+		const modalComponent: ModalComponent = {
+			ref: CreateModal,
+			props: {
+				form: tasksModel.createForm,
+				model: tasksModel,
+				debug: false,
+				additionalInitialData: tasksModel.initialData,
+				formAction: '/task-templates?/create'
+			}
+		};
+		modalStore.trigger({
+			type: 'component',
+			component: modalComponent,
+			title: safeTranslate('add-' + tasksModel.info.localName)
+		});
+	}
 </script>
 
 <div class="flex flex-col space-y-2">
@@ -319,88 +372,164 @@
 		{/snippet}
 	</DetailView>
 
-	<div class="card shadow-lg bg-white p-4 space-y-2">
-		<div class="flex flex-row justify-between items-center mb-4">
-			<h1 class="text-xl font-bold">{m.timeline()}</h1>
-			<Search {handler} />
-			<RowsPerPage {handler} />
-		</div>
-		<ol class="relative border-s border-primary-500 dark:border-primary-700">
-			{#each $rows as row, rowIndex}
-				{@const meta = row?.meta ?? row}
-				{@const actionsURLModel = 'timeline-entries'}
-				<li class="ms-4">
-					<div
-						class="absolute w-3 h-3 bg-primary-500 rounded-full mt-1.5 -start-1.5 border border-white dark:border-primary-900 dark:bg-primary-700"
-					></div>
-					<div class="flex flex-col">
-						<div class="flex flex-row items-center space-x-3 mb-1">
-							<time class="text-sm font-normal leading-none text-gray-600 dark:text-gray-800">
-								{formatDateOrDateTime(meta.timestamp, getLocale())} - {#if meta.author}{meta?.author
-										?.str}{:else}{m.unknownOrDeletedUser()}{/if}</time
-							>
-							<TableRowActions
-								baseClass="space-x-2 whitespace-nowrap flex flex-row items-center text-sm text-surface-700"
-								deleteForm={data.relatedModels['timeline-entries'].deleteForm}
-								model={model.info}
-								URLModel={actionsURLModel}
-								detailURL={`/${actionsURLModel}/${meta.id}`}
-								editURL={`/${actionsURLModel}/${meta.id}/edit?next=${encodeURIComponent(page.url.pathname + page.url.search)}`}
-								{row}
-								identifierField={'id'}
-								preventDelete={preventDelete(row)}
-							></TableRowActions>
-							{#if formatDateOrDateTime(meta.updated_at, getLocale()) !== formatDateOrDateTime(meta.created_at, getLocale())}
-								<span class="text-xs italic text-gray-500 dark:text-gray-400">
-									({m.edited()})
-								</span>
-							{/if}
-						</div>
-						<div class="flex mb-2">
-							<span class="text-xs font-mono bg-violet-700 text-white py-1 px-2 rounded-sm mr-1"
-								>{safeTranslate(meta.entry_type)}</span
-							>
-							<a
-								href={`/${actionsURLModel}/${meta.id}`}
-								class="font-semibold capitalize"
-								data-testid="name-entry-{rowIndex}">{safeTranslate(meta.entry)}</a
-							>
-						</div>
-						<div class="py-1 mb-2">
-							{#if meta.observation}
-								<MarkdownRenderer content={meta.observation} class="bg-primary-50 rounded-lg p-2" />
-							{:else}
-								<p class="italic text-gray-500 dark:text-gray-400">{m.noObservation()}</p>
-							{/if}
-						</div>
-						{#if meta.evidences && meta.evidences.length > 0}
-							<div class="mb-2">
-								<p class="text-xs font-medium text-gray-700 mb-1">{m.associatedEvidences()}:</p>
-								<div class="flex flex-wrap gap-1">
-									{#each meta.evidences as evidence}
-										<a
-											href={`/evidences/${evidence.id}`}
-											class="inline-flex items-center px-2 py-1 bg-blue-100 text-blue-800 text-xs rounded-full hover:bg-blue-200 transition-colors max-w-50"
-											title={evidence.str}
-										>
-											<i class="fa-solid fa-paperclip mr-1 flex-shrink-0"></i>
-											<span class="truncate">{evidence.str}</span>
-										</a>
-									{/each}
-								</div>
-							</div>
+	<div class="card shadow-lg bg-white p-4 space-y-2" data-testid="incident-tabs">
+		<Tabs value={activeTab} onValueChange={(e) => (activeTab = e.value)} listClasses="flex flex-wrap">
+			{#snippet list()}
+				<Tabs.Control value="timeline">
+					<i class="fa-solid fa-timeline me-2"></i>{m.timeline()}
+					{#if $rows.length > 0}
+						<span class="badge preset-tonal-secondary ms-1">{$rows.length}</span>
+					{/if}
+				</Tabs.Control>
+				<Tabs.Control value="tasks">
+					<i class="fa-solid fa-list-check me-2"></i>{m.tasks()}
+					{#if tasksModel?.table?.body?.length > 0}
+						<span class="badge preset-tonal-secondary ms-1">{tasksModel.table.body.length}</span>
+					{/if}
+				</Tabs.Control>
+				{#each linkTabs as t (t.urlModel)}
+					<Tabs.Control value={t.urlModel}>
+						<i class="fa-solid {t.icon} me-2"></i>{t.label}
+						{#if linkCount(t) > 0}
+							<span class="badge preset-tonal-secondary ms-1">{linkCount(t)}</span>
 						{/if}
-					</div>
-				</li>
-			{/each}
-		</ol>
-		<footer class="flex justify-between items-center space-x-8 p-2">
-			{#if pagination}
-				<RowCount {handler} />
-			{/if}
-			{#if pagination}
-				<Pagination {handler} />
-			{/if}
-		</footer>
+					</Tabs.Control>
+				{/each}
+			{/snippet}
+			{#snippet content()}
+				<Tabs.Panel value="timeline">
+				<div class="flex flex-row justify-between items-center mb-4">
+					<Search {handler} />
+					<RowsPerPage {handler} />
+				</div>
+				<ol class="relative border-s border-primary-500 dark:border-primary-700">
+					{#each $rows as row, rowIndex}
+						{@const meta = row?.meta ?? row}
+						{@const actionsURLModel = 'timeline-entries'}
+						<li class="ms-4">
+							<div
+								class="absolute w-3 h-3 bg-primary-500 rounded-full mt-1.5 -start-1.5 border border-white dark:border-primary-900 dark:bg-primary-700"
+							></div>
+							<div class="flex flex-col">
+								<div class="flex flex-row items-center space-x-3 mb-1">
+									<time class="text-sm font-normal leading-none text-gray-600 dark:text-gray-800">
+										{formatDateOrDateTime(meta.timestamp, getLocale())} - {#if meta.author}{meta?.author
+												?.str}{:else}{m.unknownOrDeletedUser()}{/if}</time
+									>
+									<TableRowActions
+										baseClass="space-x-2 whitespace-nowrap flex flex-row items-center text-sm text-surface-700"
+										deleteForm={data.relatedModels['timeline-entries'].deleteForm}
+										model={model.info}
+										URLModel={actionsURLModel}
+										detailURL={`/${actionsURLModel}/${meta.id}`}
+										editURL={`/${actionsURLModel}/${meta.id}/edit?next=${encodeURIComponent(page.url.pathname + page.url.search)}`}
+										{row}
+										identifierField={'id'}
+										preventDelete={preventDelete(row)}
+									></TableRowActions>
+									{#if formatDateOrDateTime(meta.updated_at, getLocale()) !== formatDateOrDateTime(meta.created_at, getLocale())}
+										<span class="text-xs italic text-gray-500 dark:text-gray-400">
+											({m.edited()})
+										</span>
+									{/if}
+								</div>
+								<div class="flex mb-2">
+									<span class="text-xs font-mono bg-violet-700 text-white py-1 px-2 rounded-sm mr-1"
+										>{safeTranslate(meta.entry_type)}</span
+									>
+									<a
+										href={`/${actionsURLModel}/${meta.id}`}
+										class="font-semibold capitalize"
+										data-testid="name-entry-{rowIndex}">{safeTranslate(meta.entry)}</a
+									>
+								</div>
+								<div class="py-1 mb-2">
+									{#if meta.observation}
+										<MarkdownRenderer content={meta.observation} class="bg-primary-50 rounded-lg p-2" />
+									{:else}
+										<p class="italic text-gray-500 dark:text-gray-400">{m.noObservation()}</p>
+									{/if}
+								</div>
+								{#if meta.evidences && meta.evidences.length > 0}
+									<div class="mb-2">
+										<p class="text-xs font-medium text-gray-700 mb-1">{m.associatedEvidences()}:</p>
+										<div class="flex flex-wrap gap-1">
+											{#each meta.evidences as evidence}
+												<a
+													href={`/evidences/${evidence.id}`}
+													class="inline-flex items-center px-2 py-1 bg-blue-100 text-blue-800 text-xs rounded-full hover:bg-blue-200 transition-colors max-w-50"
+													title={evidence.str}
+												>
+													<i class="fa-solid fa-paperclip mr-1 flex-shrink-0"></i>
+													<span class="truncate">{evidence.str}</span>
+												</a>
+											{/each}
+										</div>
+									</div>
+								{/if}
+							</div>
+						</li>
+					{/each}
+				</ol>
+				<footer class="flex justify-between items-center space-x-8 p-2">
+					{#if pagination}
+						<RowCount {handler} />
+					{/if}
+					{#if pagination}
+						<Pagination {handler} />
+					{/if}
+				</footer>
+
+				</Tabs.Panel>
+				<Tabs.Panel value="tasks">
+					<CorrectiveActionReviews incidentId={data.data.id} />
+					{#if tasksModel?.table}
+						<ModelTable
+							baseEndpoint={`/task-templates?incidents=${data.data.id}`}
+							source={tasksModel.table}
+							deleteForm={tasksModel.deleteForm}
+							URLModel="task-templates"
+							fields={tasksFields}
+							disableCreate={!canEditObject}
+						>
+							{#snippet addButton()}
+								{#if canEditObject}
+									<button
+										class="btn bg-[#0A1628] text-white hover:bg-[#1a2740] shadow-sm self-end my-auto"
+										data-testid="add-task-button"
+										onclick={modalCreateTask}
+										><i class="fa-solid fa-plus me-2"></i>{m.addTaskTemplate()}</button
+									>
+								{/if}
+							{/snippet}
+						</ModelTable>
+					{/if}
+				</Tabs.Panel>
+				{#each linkTabs as t (t.urlModel)}
+					<Tabs.Panel value={t.urlModel}>
+						<ModelTable
+							baseEndpoint={`/${t.urlModel}?${t.filter}=${data.data.id}`}
+							source={t.model.table}
+							URLModel={t.urlModel}
+							fields={t.fields}
+							disableCreate={true}
+							disableEdit={true}
+							disableDelete={true}
+						>
+							{#snippet addButton()}
+								{#if canEditObject && t.linked}
+									<a
+										href="/incidents/{data.data.id}/edit"
+										class="btn bg-[#0A1628] text-white hover:bg-[#1a2740] shadow-sm self-end my-auto"
+										data-testid="edit-links-{t.urlModel}"
+										><i class="fa-solid fa-link me-2"></i>{m.editLinks()}</a
+									>
+								{/if}
+							{/snippet}
+						</ModelTable>
+					</Tabs.Panel>
+				{/each}
+			{/snippet}
+		</Tabs>
 	</div>
 </div>

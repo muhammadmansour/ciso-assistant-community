@@ -1,0 +1,32 @@
+subject: "Muhkam: Corrective action '${task_name}' is now ${new_status}"
+intro: "A corrective action on an incident you own has changed status: ${old_status} → ${new_status}."
+action: "${review_hint}"
+details_heading: "Corrective action"
+name_label: "Task"
+incident_label: "Incident"
+status_label: "Status"
+assigned_to_label: "Assigned to"
+due_date_label: "Due date"
+observation_label: "Observation"
+evidence_label: "Evidence"
+cta_label: "Open incident"
+greeting: "Hello,"
+closing: "Thank you."
+body: |
+  Hello,
+
+  A corrective action on an incident you own has changed status: ${old_status} → ${new_status}.
+
+  - Task: ${task_name}
+  - Incident: ${incident_names}
+  - Assigned to: ${assigned_to}
+  - Due date: ${due_date}
+  - Observation: ${observation}
+  - Evidence: ${evidence_names}
+
+  ${review_hint}
+
+  Open the incident in Muhkam:
+  ${ciso_assistant_url}/incidents/${incident_id}
+
+  Thank you.

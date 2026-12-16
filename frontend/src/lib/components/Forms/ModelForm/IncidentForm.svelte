@@ -156,4 +156,15 @@
 		bind:cachedValue={formDataCache['entities']}
 		label={m.entities()}
 	/>
+	<AutocompleteSelect
+		{form}
+		multiple
+		optionsEndpoint="risk-scenarios"
+		optionsExtraFields={[['risk_assessment', 'str']]}
+		field="risk_scenarios"
+		cacheLock={cacheLocks['risk_scenarios']}
+		bind:cachedValue={formDataCache['risk_scenarios']}
+		label={m.riskScenarios()}
+		helpText={m.incidentRiskScenariosHelp()}
+	/>
 </Dropdown>

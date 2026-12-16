@@ -4487,6 +4487,13 @@ class Incident(NameDescriptionMixin, FolderMixin):
         verbose_name="Entities",
         blank=True,
     )
+    risk_scenarios = models.ManyToManyField(
+        "RiskScenario",
+        related_name="incidents",
+        verbose_name="Risk scenarios",
+        blank=True,
+        help_text="Risk scenarios this incident relates to (e.g. a risk that materialised)",
+    )
 
     is_published = models.BooleanField(_("published"), default=True)
 
@@ -8051,7 +8058,7 @@ class TaskTemplateManager(models.Manager):
         return super().create(**kwargs)
 
 
-class TaskTemplate(NameDescriptionMixin, FolderMixin):
+class TaskTemplate(NameDescriptionMixin, FolderMixin, FilteringLabelMixin):
     objects = TaskTemplateManager()
 
     SCHEDULE_JSONSCHEMA = {
@@ -8176,6 +8183,13 @@ class TaskTemplate(NameDescriptionMixin, FolderMixin):
         help_text="Finding assessments related to the task",
         related_name="task_templates",
     )
+    incidents = models.ManyToManyField(
+        Incident,
+        verbose_name="Incidents",
+        blank=True,
+        help_text="Incidents the task responds to, e.g. a corrective action",
+        related_name="task_templates",
+    )
 
     link = models.URLField(
         blank=True,
@@ -8293,8 +8307,71 @@ class TaskNode(AbstractBaseModel, FolderMixin):
 
     to_delete = models.BooleanField(default=False)
 
+    # Review of the work by the incident owner (corrective actions). A task
+    # marked completed waits for review; the reviewer accepts it or returns
+    # it to "in progress" with a comment.
+    class ReviewStatus(models.TextChoices):
+        AWAITING_REVIEW = "awaiting_review", "Awaiting review"
+        ACCEPTED = "accepted", "Accepted"
+        RETURNED = "returned", "Returned"
+
+    review_status = models.CharField(
+        max_length=20,
+        choices=ReviewStatus.choices,
+        null=True,
+        blank=True,
+        verbose_name="Review status",
+    )
+    review_comment = models.TextField(
+        null=True, blank=True, verbose_name="Review comment"
+    )
+    reviewed_by = models.ForeignKey(
+        "core.Actor",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="reviewed_task_nodes",
+        verbose_name="Reviewed by",
+    )
+    reviewed_at = models.DateTimeField(null=True, blank=True, verbose_name="Reviewed at")
+
     def __str__(self):
         return f"{self.task_template.name} ({self.due_date})"
+
+    def save(self, *args, **kwargs):
+        # `_from_review` is set by the review action so its own status change
+        # doesn't reset the review or notify the reviewer about themselves.
+        from_review = getattr(self, "_from_review", False)
+        old_status = None
+        if self.pk and not self._state.adding:
+            old_status = (
+                TaskNode.objects.filter(pk=self.pk)
+                .values_list("status", flat=True)
+                .first()
+            )
+        status_changed = old_status is not None and old_status != self.status
+        if status_changed and not from_review:
+            if self.status == "completed":
+                self.review_status = self.ReviewStatus.AWAITING_REVIEW
+                self.reviewed_by = None
+                self.reviewed_at = None
+            elif self.review_status == self.ReviewStatus.AWAITING_REVIEW:
+                self.review_status = None
+        super().save(*args, **kwargs)
+        if (
+            status_changed
+            and not from_review
+            and self.task_template_id
+            and self.task_template.incidents.exists()
+        ):
+            from core.tasks import send_task_status_change_notification
+
+            node_id, new_status = self.id, self.status
+            transaction.on_commit(
+                lambda: send_task_status_change_notification(
+                    node_id, old_status, new_status
+                )
+            )
 
     @property
     def assigned_to(self):
@@ -8323,6 +8400,10 @@ class TaskNode(AbstractBaseModel, FolderMixin):
     @property
     def findings_assessment(self):
         return self.task_template.findings_assessment.all()
+
+    @property
+    def incidents(self):
+        return self.task_template.incidents.all()
 
     class Meta:
         verbose_name = "Task node"

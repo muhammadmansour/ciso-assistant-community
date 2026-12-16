@@ -52,11 +52,12 @@
 		}, 0);
 	}
 
+	// Same selected and hover colours as the section items (SideBarItem).
 	const linkClass = (href: string) =>
-		`unstyled flex items-center gap-3 px-4 py-2.5 rounded-lg transition-all duration-150 ${
+		`unstyled flex items-center gap-3 px-4 py-2.5 rounded-[6px] transition-colors duration-150 ${
 			isCurrentPath(href)
-				? 'bg-[#0077CC] text-white font-medium'
-				: 'text-white/70 hover:bg-[#0077CC]/80 hover:text-white'
+				? 'bg-[rgb(0_119_204/0.22)] text-white font-semibold'
+				: 'text-white/[.72] hover:bg-white/[.06] hover:text-white'
 		}`;
 </script>
 

@@ -50,7 +50,7 @@
 		identifierField = 'id',
 		preventDelete = false,
 		preventEdit = false,
-		baseClass = 'space-x-2 whitespace-nowrap flex flex-row items-center text-base justify-end',
+		baseClass = 'flex flex-row items-center justify-end gap-1 whitespace-nowrap text-base',
 		hasBody = false,
 		head,
 		body,
@@ -168,6 +168,13 @@
 			editURL
 	);
 	let displayDelete = $derived(canDeleteObject && deleteForm !== null);
+
+	// Row action icon buttons: a quiet square that fills on hover, with a
+	// focus ring for keyboard users. Delete turns red only on hover.
+	const iconButton =
+		'unstyled inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-transparent text-[13px] text-slate-500 transition-colors duration-150 hover:border-slate-200 hover:bg-slate-100 hover:text-[#0A1628] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0077CC]/40';
+	const dangerButton =
+		'unstyled inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-transparent text-[13px] text-slate-500 transition-colors duration-150 hover:border-red-100 hover:bg-red-50 hover:text-red-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500/30';
 </script>
 
 <span class={baseClass}>
@@ -178,8 +185,10 @@
 			<Anchor
 				breadcrumbAction="push"
 				href={detailURL}
-				class="unstyled cursor-pointer text-gray-400 hover:text-gray-600 transition-colors"
-				data-testid="tablerow-detail-button"><i class="fa-solid fa-eye"></i></Anchor
+				class={iconButton}
+				title={m.view()}
+				aria-label={m.view()}
+				data-testid="tablerow-detail-button"><i class="fa-regular fa-eye"></i></Anchor
 			>
 		{/if}
 		{#if URLModel === 'operating-modes'}
@@ -188,7 +197,9 @@
 				label={m.graph()}
 				href={`/operating-modes/${row.meta.id}/graph/`}
 				stopPropagation
-				class="unstyled cursor-pointer text-gray-400 hover:text-gray-600 transition-colors"
+				class={iconButton}
+				title={m.graph()}
+				aria-label={m.graph()}
 				data-testid="tablerow-edit-button"><i class="fa-solid fa-project-diagram"></i></Anchor
 			>
 		{/if}
@@ -198,8 +209,10 @@
 				label={m.edit()}
 				href={editURL}
 				stopPropagation
-				class="unstyled cursor-pointer text-gray-400 hover:text-gray-600 transition-colors"
-				data-testid="tablerow-edit-button"><i class="fa-solid fa-pen-to-square"></i></Anchor
+				class={iconButton}
+				title={m.edit()}
+				aria-label={m.edit()}
+				data-testid="tablerow-edit-button"><i class="fa-regular fa-pen-to-square"></i></Anchor
 			>
 		{/if}
 		{#if displayDelete}
@@ -214,9 +227,11 @@
 						modalConfirmDelete(row.meta.id, row);
 						stopPropagation(e);
 					}}
-					class="cursor-pointer text-red-400 hover:text-red-600 transition-colors"
+					type="button"
+					class={dangerButton}
+					title={m.delete()}
 					aria-label={m.delete()}
-					data-testid="tablerow-delete-button"><i class="fa-solid fa-trash"></i></button
+					data-testid="tablerow-delete-button"><i class="fa-regular fa-trash-can"></i></button
 				>
 			{:else}
 				<button
@@ -229,9 +244,11 @@
 						modalConfirmDelete(row.meta.id, row);
 						stopPropagation(e);
 					}}
-					class="cursor-pointer text-red-400 hover:text-red-600 transition-colors"
+					type="button"
+					class={dangerButton}
+					title={m.delete()}
 					aria-label={m.delete()}
-					data-testid="tablerow-delete-button"><i class="fa-solid fa-trash"></i></button
+					data-testid="tablerow-delete-button"><i class="fa-regular fa-trash-can"></i></button
 				>
 			{/if}
 		{/if}

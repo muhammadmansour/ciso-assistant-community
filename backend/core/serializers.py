@@ -3187,6 +3187,41 @@ class IncidentWriteSerializer(BaseModelSerializer):
         model = Incident
         exclude = ["created_at", "updated_at"]
 
+    def create(self, validated_data):
+        instance = super().create(validated_data)
+        self._send_assignment_notifications(
+            instance, list(instance.owners.values_list("id", flat=True))
+        )
+        return instance
+
+    def update(self, instance, validated_data):
+        old_owner_ids = set(instance.owners.values_list("id", flat=True))
+        instance = super().update(instance, validated_data)
+        new_owner_ids = set(instance.owners.values_list("id", flat=True))
+        # Only owners added by this change are notified.
+        self._send_assignment_notifications(
+            instance, list(new_owner_ids - old_owner_ids)
+        )
+        return instance
+
+    def _send_assignment_notifications(self, incident, owner_ids):
+        """Email newly-assigned incident owners (users, or every member of a team)."""
+        if not owner_ids:
+            return
+        try:
+            from core.models import Actor
+            from .tasks import send_incident_assignment_notification
+
+            emails = []
+            for actor in Actor.objects.filter(id__in=owner_ids):
+                emails.extend(actor.get_emails())
+            if emails:
+                send_incident_assignment_notification(
+                    incident.id, list(dict.fromkeys(emails))
+                )
+        except Exception as e:
+            logger.error(f"Failed to send Incident assignment notification: {str(e)}")
+
 
 class IncidentReadSerializer(IncidentWriteSerializer):
     path = PathField(read_only=True)
@@ -3195,6 +3230,7 @@ class IncidentReadSerializer(IncidentWriteSerializer):
     assets = FieldsRelatedField(many=True)
     qualifications = FieldsRelatedField(many=True)
     entities = FieldsRelatedField(many=True)
+    risk_scenarios = FieldsRelatedField(many=True)
     severity = serializers.CharField(source="get_severity_display", read_only=True)
     status = serializers.CharField(source="get_status_display", read_only=True)
     detection = serializers.CharField(source="get_detection_display", read_only=True)
@@ -3219,6 +3255,8 @@ class TaskTemplateReadSerializer(BaseModelSerializer):
     risk_assessments = FieldsRelatedField(many=True)
     assigned_to = FieldsRelatedField(many=True)
     findings_assessment = FieldsRelatedField(many=True)
+    incidents = FieldsRelatedField(many=True)
+    filtering_labels = FieldsRelatedField(many=True)
 
     next_occurrence = serializers.ReadOnlyField(source="get_next_occurrence")
     last_occurrence_status = serializers.ReadOnlyField(
@@ -3258,6 +3296,16 @@ class TaskTemplateWriteSerializer(BaseModelSerializer):
     observation = serializers.CharField(
         required=False, allow_blank=True, allow_null=True
     )
+    # The form sends an empty source as null; store it as blank like the model default.
+    source = serializers.ChoiceField(
+        choices=TaskTemplate._meta.get_field("source").choices,
+        required=False,
+        allow_blank=True,
+        allow_null=True,
+    )
+
+    def validate_source(self, value):
+        return value or ""
 
     class Meta:
         model = TaskTemplate
@@ -3409,6 +3457,7 @@ class TaskNodeReadSerializer(BaseModelSerializer):
     assets = FieldsRelatedField(["folder", "id"], many=True)
     risk_assessments = FieldsRelatedField(["folder", "id"], many=True)
     findings_assessment = FieldsRelatedField(["folder", "id"], many=True)
+    incidents = FieldsRelatedField(["folder", "id"], many=True)
 
     def get_name(self, obj):
         return obj.task_template.name if obj.task_template else ""
@@ -3444,6 +3493,13 @@ class TaskNodeWriteSerializer(BaseModelSerializer):
     class Meta:
         model = TaskNode
         exclude = ["task_template", "evidences"]
+        # Set only by the review action (incident owners), never by the assignee.
+        read_only_fields = [
+            "review_status",
+            "review_comment",
+            "reviewed_by",
+            "reviewed_at",
+        ]
 
 
 class TerminologyReadSerializer(BaseModelSerializer):

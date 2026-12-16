@@ -2014,9 +2014,50 @@ export const URL_MODEL_MAP: ModelMap = {
 			{ field: 'perimeter', urlModel: 'perimeters' },
 			{ field: 'owners', urlModel: 'actors', urlParams: 'is_third_party=false' },
 			{ field: 'qualifications', urlModel: 'terminologies' },
-			{ field: 'entities', urlModel: 'entities' }
+			{ field: 'entities', urlModel: 'entities' },
+			{ field: 'risk_scenarios', urlModel: 'risk-scenarios' }
 		],
-		reverseForeignKeyFields: [{ field: 'incident', urlModel: 'timeline-entries' }],
+		reverseForeignKeyFields: [
+			{ field: 'incident', urlModel: 'timeline-entries' },
+			{ field: 'incidents', urlModel: 'task-templates' },
+			// Linked from the incident form; listed read-only on the incident page
+			{
+				field: 'incidents',
+				urlModel: 'risk-scenarios',
+				disableCreate: true,
+				disableEdit: true,
+				disableDelete: true
+			},
+			{
+				field: 'incidents',
+				urlModel: 'assets',
+				disableCreate: true,
+				disableEdit: true,
+				disableDelete: true
+			},
+			{
+				field: 'incidents',
+				urlModel: 'threats',
+				disableCreate: true,
+				disableEdit: true,
+				disableDelete: true
+			},
+			{
+				field: 'incidents',
+				urlModel: 'entities',
+				disableCreate: true,
+				disableEdit: true,
+				disableDelete: true
+			},
+			// Evidence reaches the incident through its timeline events
+			{
+				field: 'timeline_entries__incident',
+				urlModel: 'evidences',
+				disableCreate: true,
+				disableEdit: true,
+				disableDelete: true
+			}
+		],
 		selectFields: [
 			{ field: 'severity', valueType: 'number' },
 			{ field: 'status' },
@@ -2070,7 +2111,8 @@ export const URL_MODEL_MAP: ModelMap = {
 			{ field: 'applied_controls', urlModel: 'applied-controls' },
 			{ field: 'compliance_assessments', urlModel: 'compliance-assessments' },
 			{ field: 'risk_assessments', urlModel: 'risk-assessments' },
-			{ field: 'findings_assessment', urlModel: 'findings-assessments' }
+			{ field: 'findings_assessment', urlModel: 'findings-assessments' },
+			{ field: 'incidents', urlModel: 'incidents' }
 		],
 		reverseForeignKeyFields: [
 			{

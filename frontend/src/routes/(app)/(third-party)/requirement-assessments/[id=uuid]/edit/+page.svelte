@@ -37,6 +37,7 @@
 	import {
 		activeAiAnalysisJob,
 		acknowledgeReportOpened,
+		attachAnalysisPanel,
 		startAiAnalysisJob
 	} from '$lib/components/AiAnalysis/aiAnalysisJobs';
 	import { zod } from 'sveltekit-superforms/adapters';
@@ -434,6 +435,14 @@
 	let isModalExpanded = $state(false);
 	let deletingAnalysisId: string | null = $state(null);
 	let selectedAnalysis: any = $state(null);
+	// The side panel first shows the running analysis, then its report.
+	let panelProgress = $state(false);
+	let panelError: string | null = $state(null);
+	// The report replaces the progress in place: no second slide-in.
+	let reportFromProgress = $state(false);
+	const panelJob = $derived(
+		$activeAiAnalysisJob?.entityId === data.requirementAssessment.id ? $activeAiAnalysisJob : null
+	);
 	// Stores the latest aiData response so applyResults can read proposed values
 	let latestAiData: any = $state(null);
 
@@ -485,7 +494,19 @@
 			}
 		}
 
+		if (panelProgress && showAnalysisModal) {
+			if (job.status === 'complete' && job.pendingResult) {
+				reportFromProgress = true;
+				selectedAnalysis = job.pendingResult;
+				panelProgress = false;
+				acknowledgeReportOpened();
+				return;
+			}
+			if (job.status === 'error') panelError = job.error ?? null;
+		}
+
 		if (job.openReportOnPage && job.pendingResult) {
+			reportFromProgress = false;
 			selectedAnalysis = job.pendingResult;
 			showAnalysisModal = true;
 			acknowledgeReportOpened();
@@ -572,6 +593,46 @@
 			entityLabel,
 			additionalPrompt
 		});
+		// Follow the analysis in the report's side panel.
+		attachAnalysisPanel(true);
+		selectedAnalysis = null;
+		panelError = null;
+		reportFromProgress = false;
+		panelProgress = true;
+		showAnalysisModal = true;
+	}
+
+	/** Close the panel; a running analysis carries on in the background. */
+	function closeProgressPanel() {
+		showAnalysisModal = false;
+		panelProgress = false;
+		panelError = null;
+		if (panelJob?.status === 'running') attachAnalysisPanel(false);
+		else if (panelJob?.status === 'error') acknowledgeReportOpened();
+	}
+
+	/** Sections of the report fade and rise in one after another, like the recap. */
+	function revealSections(node: HTMLElement) {
+		if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+		const items = Array.from(node.children) as HTMLElement[];
+		for (const el of items) el.classList.add('ai-reveal');
+		void node.offsetHeight; // paint the hidden state first
+		const observer = new IntersectionObserver(
+			(entries) => {
+				entries
+					.filter((e) => e.isIntersecting)
+					.map((e) => e.target as HTMLElement)
+					.sort((a, b) => items.indexOf(a) - items.indexOf(b))
+					.forEach((el, i) => {
+						el.style.setProperty('--reveal-delay', `${i * 140}ms`);
+						el.classList.add('ai-revealed');
+						observer.unobserve(el);
+					});
+			},
+			{ root: node, threshold: 0.05 }
+		);
+		items.forEach((el) => observer.observe(el));
+		return { destroy: () => observer.disconnect() };
 	}
 
 	// AI Apply state
@@ -1045,6 +1106,7 @@
 		showAnalysisModal = false;
 		selectedAnalysis = null;
 		isModalExpanded = false;
+		reportFromProgress = false;
 	}
 
 	async function runReanalysis() {
@@ -2176,6 +2238,119 @@
 {/snippet}
 
 <!-- AI Analysis Modal -->
+{#if showAnalysisModal && panelProgress}
+	{@const job = panelJob}
+	{@const complete = !!job?.analysisComplete}
+	{@const percent = Math.round(job?.analysisPercent ?? 0)}
+	<!-- svelte-ignore a11y_no_static_element_interactions -->
+	<div class="fixed inset-0 z-50 flex justify-end" onkeydown={(e) => e.key === 'Escape' && closeProgressPanel()}>
+		<!-- svelte-ignore a11y_click_events_have_key_events -->
+		<div class="absolute inset-0 bg-[#0A1628]/50 backdrop-blur-[2px]" onclick={closeProgressPanel} in:fade={{ duration: 200 }}></div>
+		<div
+			class="relative flex h-full flex-col overflow-hidden bg-[#F6F8FB] shadow-2xl ring-1 ring-black/5 transition-[width] duration-300 ease-out"
+			style="width: {isModalExpanded ? '100vw' : 'min(100vw, max(70vw, 640px))'};"
+			in:fly={{ x: (document.documentElement.dir === 'rtl' ? -1 : 1) * 480, duration: 280, opacity: 1 }}
+			role="dialog"
+			aria-modal="true"
+			aria-labelledby="ai-progress-title"
+			data-testid="ai-progress-panel"
+		>
+			<header class="relative shrink-0 border-b border-gray-200 bg-gradient-to-b from-[#EEF4FA] to-white px-6 pt-5 pb-5 text-[#0A1628]">
+				<div class="pointer-events-none absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-[#0064B0] to-[#0A1628]"></div>
+				<div class="flex items-start justify-between gap-4">
+					<div class="flex min-w-0 items-start gap-4">
+						<div class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#0077CC]/10 ring-1 ring-[#0077CC]/20">
+							<i class="fa-solid fa-wand-magic-sparkles text-lg text-[#0064B0]"></i>
+						</div>
+						<div class="min-w-0">
+							<p class="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#0064B0]">{m.aiAnalysisReport()}</p>
+							<h2 id="ai-progress-title" class="mt-0.5 truncate text-lg font-semibold leading-snug" dir="auto">
+								<span class="font-mono text-gray-500">{data.requirement.ref_id}</span>
+								{#if data.requirement.name}<span class="mx-1.5 text-gray-300">·</span>{data.requirement.name}{/if}
+							</h2>
+						</div>
+					</div>
+					<button type="button" class="rounded-lg p-2 text-gray-500 transition-colors hover:bg-gray-100 hover:text-gray-800" onclick={closeProgressPanel} title={m.close()} aria-label={m.close()}>
+						<i class="fa-solid fa-xmark text-lg"></i>
+					</button>
+				</div>
+			</header>
+
+			<div class="flex flex-1 items-start justify-center overflow-y-auto px-6 py-12">
+				<div class="w-full max-w-xl">
+					{#if panelError}
+						<div class="rounded-2xl border border-rose-200 bg-white p-6 text-center shadow-sm">
+							<span class="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-rose-50 text-rose-600"><i class="fa-solid fa-circle-exclamation text-2xl"></i></span>
+							<h3 class="mt-4 text-base font-semibold text-[#0A1628]">{m.aiPanelFailed()}</h3>
+							<p class="mt-1.5 text-sm text-gray-500" dir="auto">{panelError}</p>
+							<div class="mt-5 flex justify-center gap-2">
+								<button type="button" class="btn preset-filled-surface-200-800" onclick={closeProgressPanel}>{m.close()}</button>
+								<button type="button" class="btn bg-[#0A1628] text-white hover:bg-[#1a2740]" onclick={() => runAiAnalysis()}><i class="fa-solid fa-rotate-right me-2"></i>{m.aiPanelTryAgain()}</button>
+							</div>
+						</div>
+					{:else}
+						<div class="rounded-2xl border border-gray-200 bg-white p-6 shadow-sm">
+							<div class="flex flex-col items-center text-center">
+								<span class="ai-progress-orb flex h-16 w-16 items-center justify-center rounded-full {job?.retrying ? 'bg-amber-50 text-amber-500' : complete ? 'bg-emerald-50 text-emerald-600' : 'bg-[#0077CC]/10 text-[#0064B0]'}">
+									{#if complete}
+										<i class="fa-solid fa-circle-check text-3xl"></i>
+									{:else if job?.retrying}
+										<i class="fa-solid fa-rotate-right fa-spin text-2xl"></i>
+									{:else}
+										<i class="fa-solid fa-wand-magic-sparkles text-2xl animate-pulse"></i>
+									{/if}
+								</span>
+								<h3 class="mt-4 text-base font-semibold text-[#0A1628]">
+									{complete ? m.aiPanelPreparing() : job?.retrying ? m.aiPanelRetrying({ attempt: job.attempt, max: job.maxAttempts }) : m.aiPanelAnalyzing()}
+								</h3>
+								<p class="mt-1 text-sm text-gray-500">{m.aiPanelHint()}</p>
+							</div>
+
+							<div class="mt-6">
+								<div class="mb-2 flex items-center justify-between text-xs font-medium text-gray-500">
+									<span>{m.aiPanelProgress()}</span>
+									<span class="tabular-nums">{percent}%</span>
+								</div>
+								<div class="h-2 w-full overflow-hidden rounded-full bg-gray-100" dir="ltr">
+									<div class="h-full rounded-full transition-all duration-500 ease-out {complete ? 'bg-emerald-500' : 'bg-[#0077CC]'}" style="width: {percent}%"></div>
+								</div>
+							</div>
+
+							<ol class="mt-6 space-y-2">
+								{#each job?.steps ?? [] as step, idx}
+									{@const isDone = idx < (job?.analysisStep ?? 0) || complete}
+									{@const isActive = idx === (job?.analysisStep ?? 0) && !complete}
+									<li class="flex items-center gap-3 rounded-xl px-4 py-3 transition-colors duration-300 {isDone ? 'bg-emerald-50/70' : isActive ? 'bg-[#0077CC]/5' : ''}">
+										{#if isDone}
+											<i class="fa-solid fa-check w-4 text-center text-sm text-emerald-500"></i>
+										{:else if isActive}
+											<i class="fa-solid fa-spinner fa-spin w-4 text-center text-sm text-[#0064B0]"></i>
+										{:else}
+											<i class="fa-regular fa-circle w-4 text-center text-sm text-gray-300"></i>
+										{/if}
+										<span class="text-sm {isDone ? 'font-medium text-emerald-700' : isActive ? 'font-medium text-[#0064B0]' : 'text-gray-400'}">{step.label}</span>
+									</li>
+								{/each}
+							</ol>
+
+							{#if job?.retrying}
+								<p class="mt-4 flex items-start gap-2 rounded-xl bg-amber-50 px-3 py-2 text-xs text-amber-700">
+									<i class="fa-solid fa-triangle-exclamation mt-0.5"></i>{m.aiPanelRetryNote()}
+								</p>
+							{/if}
+						</div>
+						<div class="mt-4 flex justify-center">
+							<button type="button" class="rounded-lg px-3 py-2 text-sm font-medium text-[#0064B0] transition-colors hover:bg-[#0077CC]/5 hover:text-[#004F8C]" onclick={closeProgressPanel}>
+								<i class="fa-solid fa-arrow-down-short-wide me-1.5"></i>{m.aiPanelRunInBackground()}
+							</button>
+						</div>
+					{/if}
+				</div>
+			</div>
+		</div>
+	</div>
+{/if}
+
 {#if showAnalysisModal && selectedAnalysis}
 	{@const result = selectedAnalysis.result || selectedAnalysis}
 	{@const appliedControls = result._appliedControls || []}
@@ -2237,7 +2412,7 @@
 		<div
 			class="absolute inset-0 bg-[#0A1628]/50 backdrop-blur-[2px]"
 			onclick={closeModal}
-			in:fade={{ duration: 200 }}
+			in:fade={{ duration: reportFromProgress ? 0 : 200 }}
 		></div>
 
 		<!-- Report: a full-height side panel, 70% wide or full screen when expanded.
@@ -2245,7 +2420,7 @@
 		<div
 			class="relative flex h-full flex-col overflow-hidden bg-[#F6F8FB] shadow-2xl ring-1 ring-black/5 transition-[width] duration-300 ease-out"
 			style="width: {isModalExpanded ? '100vw' : 'min(100vw, max(70vw, 640px))'};"
-			in:fly={{ x: (document.documentElement.dir === 'rtl' ? -1 : 1) * 480, duration: 280, opacity: 1 }}
+			in:fly={{ x: (document.documentElement.dir === 'rtl' ? -1 : 1) * 480, duration: reportFromProgress ? 0 : 280, opacity: 1 }}
 			role="dialog"
 			aria-modal="true"
 			aria-labelledby="ai-report-title"
@@ -2302,7 +2477,7 @@
 			</header>
 
 			<!-- Body -->
-			<div class="flex-1 overflow-y-auto px-6 py-6">
+			<div class="flex-1 overflow-y-auto px-6 py-6" use:revealSections>
 				<!-- Verdict cards -->
 				<section class="grid grid-cols-2 gap-3 lg:grid-cols-4">
 					<!-- Compliance -->
@@ -2625,3 +2800,32 @@
 {#if showGapFindingModal && gapFindingPrefill}
 	<ConvertGapToFindingModal prefill={gapFindingPrefill} onClose={closeConvertGapToFindingModal} />
 {/if}
+
+<style>
+	/* Report sections reveal one after another (classes set by revealSections) */
+	:global(.ai-reveal) {
+		opacity: 0;
+		transform: translateY(32px) scale(0.98);
+		filter: blur(3px);
+		transition:
+			opacity 0.9s ease,
+			transform 1.1s cubic-bezier(0.16, 1, 0.3, 1),
+			filter 0.9s ease;
+		transition-delay: var(--reveal-delay, 0ms);
+	}
+	:global(.ai-reveal.ai-revealed) {
+		opacity: 1;
+		transform: none;
+		filter: none;
+	}
+	@media (prefers-reduced-motion: reduce) {
+		:global(.ai-reveal) {
+			opacity: 1;
+			transform: none;
+			filter: none;
+		}
+	}
+	.ai-progress-orb {
+		box-shadow: 0 0 0 8px rgb(0 119 204 / 0.05);
+	}
+</style>

@@ -1184,13 +1184,14 @@ export const IncidentSchema = z.object({
 	owners: z.string().uuid().optional().array().optional(),
 	assets: z.string().uuid().optional().array().optional(),
 	qualifications: z.string().uuid().optional().array().optional(),
-	entities: z.string().uuid().optional().array().optional()
+	entities: z.string().uuid().optional().array().optional(),
+	risk_scenarios: z.string().uuid().optional().array().optional()
 });
 
 export const TimelineEntrySchema = z.object({
 	folder: z.string(),
 	incident: z.string(),
-	entry: z.string(),
+	entry: z.string().trim().min(1),
 	entry_type: z.string().default('observation'),
 	timestamp: z
 		.string()
@@ -1207,7 +1208,7 @@ export const TaskTemplateSchema = z.object({
 	folder: z.string(),
 	status: z.string().default('pending'),
 	assigned_to: z.string().optional().array().optional(),
-	ref_id: z.string().optional(),
+	ref_id: z.string().optional().nullable(),
 	task_date: z
 		.string()
 		.default(() => {
@@ -1217,7 +1218,8 @@ export const TaskTemplateSchema = z.object({
 			const day = String(date.getDate()).padStart(2, '0');
 			return `${year}-${month}-${day}`;
 		})
-		.optional(),
+		.optional()
+		.nullable(),
 	is_recurrent: z.boolean().optional(),
 	enabled: z.boolean().default(true).optional(),
 	assets: z.string().uuid().optional().array().optional(),
@@ -1227,9 +1229,14 @@ export const TaskTemplateSchema = z.object({
 	findings_assessment: z
 		.preprocess(toArrayPreprocessor, z.array(z.string().uuid().optional()))
 		.optional(),
-	observation: z.string().optional(),
-	source: z.enum(['requirement', 'control', 'evidence']).optional(),
-	source_object_id: z.string().uuid().optional(),
+	incidents: z
+		.preprocess(toArrayPreprocessor, z.array(z.string().uuid().optional()))
+		.optional(),
+	observation: z.string().optional().nullable(),
+	// Tasks created by hand are stored with an empty source: accept it, or the
+	// edit form fails validation on a hidden field and Save silently does nothing.
+	source: z.union([z.enum(['requirement', 'control', 'evidence']), z.literal('')]).optional().nullable(),
+	source_object_id: z.string().uuid().optional().nullable(),
 	evidences: z.union([z.string().uuid(), z.string()]).optional().array().optional(), // Allow both UUIDs and strings for evidences created from the form
 	schedule: z
 		.object({
@@ -1245,6 +1252,7 @@ export const TaskTemplateSchema = z.object({
 			frequency: 'DAILY'
 		})
 		.optional()
+		.nullable()
 		// Add cross-field validation for weeks_of_month and days_of_week (only for MONTHLY/YEARLY)
 		.refine(
 			(schedule) => {
@@ -1292,6 +1300,7 @@ export const TaskTemplateSchema = z.object({
 			message: 'Invalid URL format'
 		})
 		.optional()
+		.nullable()
 });
 
 export const TaskNodeSchema = z.object({

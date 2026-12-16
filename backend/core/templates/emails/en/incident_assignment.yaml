@@ -1,0 +1,33 @@
+subject: "Muhkam: You have been assigned to incident '${incident_name}'"
+intro: "You have been assigned as an owner of the following incident."
+action: "Open the incident in Muhkam to follow its timeline, events and corrective actions."
+details_heading: "Incident details"
+name_label: "Name"
+ref_id_label: "Reference ID"
+severity_label: "Severity"
+status_label: "Status"
+detection_label: "Detection"
+reported_at_label: "Reported at"
+description_label: "Description"
+domain_label: "Domain"
+cta_label: "Open incident"
+greeting: "Hello,"
+closing: "Thank you."
+body: |
+  Hello,
+
+  You have been assigned as an owner of the following incident:
+
+  - Name: ${incident_name}
+  - Reference ID: ${incident_ref_id}
+  - Severity: ${incident_severity}
+  - Status: ${incident_status}
+  - Detection: ${incident_detection}
+  - Reported at: ${incident_reported_at}
+  - Description: ${incident_description}
+  - Domain: ${folder_name}
+
+  Open the incident in Muhkam:
+  ${ciso_assistant_url}/incidents/${incident_id}
+
+  Thank you.

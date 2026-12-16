@@ -307,6 +307,18 @@
 			baseEndpoint="/security-exceptions?risk_scenarios={page.params.id}"
 		/>
 	</div>
+	{#if data.tables['incidents']}
+		<!-- Incidents linked to this scenario (set from the incident form) -->
+		<div class="card px-4 py-2 bg-white shadow-lg max-w-full max-h-96 overflow-y-auto">
+			<h4 class="h4 font-semibold">{m.incidents()}</h4>
+			<ModelTable
+				source={data.tables['incidents']}
+				hideFilters={true}
+				URLModel="incidents"
+				baseEndpoint="/incidents?risk_scenarios={page.params.id}"
+			/>
+		</div>
+	{/if}
 
 	<div class="flex flex-row space-x-2">
 		<div class="card px-4 py-2 bg-white shadow-lg w-1/2">
