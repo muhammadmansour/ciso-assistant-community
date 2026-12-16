@@ -1,0 +1,28 @@
+subject: "Muhkam: Your task '${task_name}' was ${decision_word}"
+intro: "${reviewer_name} reviewed your work on the following task and ${decision_sentence}"
+action: "${next_step}"
+details_heading: "Review"
+name_label: "Task"
+incident_label: "Incident"
+decision_label: "Decision"
+comment_label: "Comment"
+reviewer_label: "Reviewed by"
+cta_label: "Open task"
+greeting: "Hello,"
+closing: "Thank you."
+body: |
+  Hello,
+
+  ${reviewer_name} reviewed your work on the following task and ${decision_sentence}
+
+  - Task: ${task_name}
+  - Incident: ${incident_names}
+  - Decision: ${decision_word}
+  - Comment: ${comment}
+
+  ${next_step}
+
+  Open the task in Muhkam:
+  ${ciso_assistant_url}/task-templates/${task_template_id}
+
+  Thank you.

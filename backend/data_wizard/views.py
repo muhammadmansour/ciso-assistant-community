@@ -686,7 +686,7 @@ class ThreatLookup:
     def build(cls, user, folder: "Folder") -> "ThreatLookup":
         distances = {
             f.id: distance
-            for distance, f in enumerate(folder.get_parent_folders(include_self=True))
+            for distance, f in enumerate([folder, *folder.get_parent_folders()])
         }
         by_ref_id: dict[str, list[tuple[int, UUID]]] = defaultdict(list)
         by_name: dict[str, list[tuple[int, UUID]]] = defaultdict(list)
@@ -742,6 +742,67 @@ def _owner_warning(record: dict, unresolved: list[str]) -> Optional["Error"]:
         error=f"owner: no user or team found for {', '.join(sorted(unresolved))}",
         is_warning=True,
     )
+
+
+def _link_nearest(
+    value: Any,
+    candidates,
+    folder_id,
+    folder_field: str = "folder_id",
+    match_ref_id: bool = True,
+) -> SideObjects:
+    """Link existing objects by ref_id, then by name; never creates one.
+
+    *candidates* is a queryset of objects the importer may see, wherever they
+    live. A match in *folder_id* (the record's own domain) wins over one
+    elsewhere; several matches at the same distance are reported as
+    ambiguous rather than linking one arbitrarily.
+    """
+    resolved = SideObjects()
+    for token in _split_multi_separator(value):
+        matches = []
+        if match_ref_id:
+            matches = list(
+                candidates.filter(ref_id=token).values_list("id", folder_field)
+            )
+        if not matches:
+            matches = list(
+                candidates.filter(name__iexact=token).values_list("id", folder_field)
+            )
+        if not matches:
+            resolved.failed.append(token)
+            continue
+        ranked = {
+            obj_id: 0 if str(obj_folder) == str(folder_id) else 1
+            for obj_id, obj_folder in matches
+        }
+        nearest = min(ranked.values())
+        best = [obj_id for obj_id, rank in ranked.items() if rank == nearest]
+        if len(best) > 1:
+            resolved.ambiguous.append(token)
+        elif best[0] not in resolved.ids:
+            resolved.ids.append(best[0])
+    return resolved
+
+
+def _resolve_qualifications(value: Any) -> SideObjects:
+    """Visible qualification terms, by stored name ("confidentiality") or as
+    displayed ("Confidentiality", "Reputational damage")."""
+    resolved = SideObjects()
+    terms = Terminology.objects.filter(
+        field_path=Terminology.FieldPath.QUALIFICATIONS, is_visible=True
+    )
+    for token in _split_multi_separator(value):
+        key = re.sub(r"[\s-]+", "_", token.strip().lower())
+        term = (
+            terms.filter(name__iexact=token).first()
+            or terms.filter(name__iexact=key).first()
+        )
+        if term is None:
+            resolved.failed.append(token)
+        elif term.id not in resolved.ids:
+            resolved.ids.append(term.id)
+    return resolved
 
 
 def build_matrix_mappings(risk_matrix: RiskMatrix) -> dict:
@@ -1066,6 +1127,9 @@ class RecordConsumer(ABC, Generic[ContextT]):
     # Maps record_data keys to possible source record keys when they differ.
     # Override in subclasses that use alternative/aliased column names.
     SOURCE_KEY_MAP: ClassVar[Mapping[str, list[str]]] = MappingProxyType({})
+    # Many-to-many fields a present column replaces in UPDATE mode, even when
+    # blank, so a cleared cell clears the links.
+    CLEARABLE_LINK_FIELDS: ClassVar[frozenset[str]] = frozenset({"owner"})
 
     def __init__(self, base_context: BaseContext):
         self.request = base_context.request
@@ -1177,7 +1241,9 @@ class RecordConsumer(ABC, Generic[ContextT]):
             # For M2M owner, propagate even when blank so UPDATE mode clears stale owners.
             # Names that resolved to nobody are not a blank: keep the owners (the
             # row's warning reports the names).
-            if key == "owner" and any(sk in record for sk in source_keys):
+            if key in self.CLEARABLE_LINK_FIELDS and any(
+                sk in record for sk in source_keys
+            ):
                 blank = all(not str(record.get(sk) or "").strip() for sk in source_keys)
                 if value or blank:
                     update_data[key] = value
@@ -2780,6 +2846,38 @@ class IncidentRecordConsumer(RecordConsumer):
     """
 
     SERIALIZER_CLASS = IncidentWriteSerializer
+    # Relation columns: field -> accepted (lower-cased) column names.
+    SOURCE_KEY_MAP: ClassVar[Mapping[str, list[str]]] = MappingProxyType(
+        {
+            "owners": ["owners", "owner"],
+            "threats": ["threats", "threat"],
+            "assets": ["assets", "asset"],
+            "qualifications": ["qualifications", "qualification"],
+            "entities": ["entities", "entity"],
+            "risk_scenarios": [
+                "risk_scenarios",
+                "risk scenarios",
+                "risk_scenario",
+                "risk scenario",
+            ],
+            "tasks": ["tasks", "task", "corrective_actions", "corrective actions"],
+        }
+    )
+    CLEARABLE_LINK_FIELDS: ClassVar[frozenset[str]] = frozenset(
+        {"owners", "threats", "assets", "qualifications", "entities", "risk_scenarios"}
+    )
+    # Label put on whatever the import creates because a row named it.
+    AUTO_CREATED_LABEL: ClassVar[str] = "auto-created"
+    LINK_LABELS: ClassVar[Mapping[str, str]] = MappingProxyType(
+        {
+            "threats": "threats",
+            "assets": "assets",
+            "qualifications": "qualifications",
+            "entities": "entities",
+            "risk_scenarios": "risk scenarios",
+            "tasks": "tasks",
+        }
+    )
     SEVERITY_MAP: Final[dict[Optional[str], int]] = {
         None: 6,
         "undefined": 6,
@@ -2826,6 +2924,17 @@ class IncidentRecordConsumer(RecordConsumer):
         if not name:
             return {}, Error(record=record, error="Name field is mandatory")
 
+        if not domain:
+            # Links and auto-created objects live in the incident's domain.
+            if domain_name:
+                message = (
+                    f"Domain '{domain_name}' not found: create it, fix the domain "
+                    "column, or choose a domain in the wizard"
+                )
+            else:
+                message = "No domain: fill the domain column or choose a domain in the wizard"
+            return {}, Error(record=record, error=message)
+
         # Map severity
         record_severity = record.get("severity")
         if isinstance(record_severity, str):
@@ -2867,7 +2976,201 @@ class IncidentRecordConsumer(RecordConsumer):
         if filtering_labels:
             data["filtering_labels"] = filtering_labels
 
-        return data, None
+        return data, self._resolve_links(record, data, domain)
+
+    # ── Relation columns ────────────────────────────────────────────────
+    def _column(self, record: dict, field_name: str) -> tuple[bool, Any]:
+        """(column present, its first non-blank value) over the accepted names."""
+        keys = [k for k in self.SOURCE_KEY_MAP[field_name] if k in record]
+        value = next(
+            (record[k] for k in keys if str(record.get(k) or "").strip()), None
+        )
+        return bool(keys), value
+
+    def _viewable(self, model) -> set:
+        cache = self.__dict__.setdefault("_viewable_cache", {})
+        if model not in cache:
+            cache[model] = set(
+                RoleAssignment.get_viewable_object_ids(self.request.user, model)
+            )
+        return cache[model]
+
+    def _threat_lookup(self, folder_id) -> "ThreatLookup":
+        cache = self.__dict__.setdefault("_threat_lookups", {})
+        key = str(folder_id)
+        if key not in cache:
+            cache[key] = ThreatLookup.build(
+                self.request.user, Folder.objects.get(id=folder_id)
+            )
+        return cache[key]
+
+    def _auto_created_label(self) -> FilteringLabel:
+        cache = self.__dict__
+        if "_auto_label" not in cache:
+            cache["_auto_label"], _ = FilteringLabel.objects.get_or_create(
+                label=self.AUTO_CREATED_LABEL,
+                defaults={"folder": Folder.get_root_folder()},
+            )
+        return cache["_auto_label"]
+
+    def _may_create(self, model_name: str, folder_id) -> bool:
+        cache = self.__dict__.setdefault("_may_create_cache", {})
+        key = (model_name, str(folder_id))
+        if key not in cache:
+            cache[key] = may_import(self.request.user, model_name, folder_id)
+        return cache[key]
+
+    def _create_missing(
+        self,
+        resolved: SideObjects,
+        field_name: str,
+        model_class,
+        serializer_class,
+        folder_id,
+        extra: Optional[dict] = None,
+    ) -> None:
+        """Create the names *resolved* could not find, labelled auto-created,
+        when the importer may add that model in the incident's domain. Names
+        still missing stay in `failed`, to be reported."""
+        if not resolved.failed or not self._may_create(
+            model_class._meta.model_name, folder_id
+        ):
+            return
+        still_failed = []
+        for token in resolved.failed:
+            serializer = serializer_class(
+                data={"name": token, "folder": str(folder_id), **(extra or {})},
+                context={"request": self.request},
+            )
+            if not serializer.is_valid():
+                logger.warning(
+                    "import_auto_create_invalid",
+                    model=model_class._meta.model_name,
+                    errors=serializer.errors,
+                )
+                still_failed.append(token)
+                continue
+            obj = serializer.save()
+            obj.filtering_labels.add(self._auto_created_label())
+            # Later rows naming it must find it, not create it again.
+            self._viewable(model_class).add(obj.id)
+            if model_class is Threat:
+                self.__dict__.pop("_threat_lookups", None)
+            resolved.ids.append(obj.id)
+            resolved.created.append(token)
+            self._row_created.setdefault(f"{field_name}_auto_created", []).append(token)
+        resolved.failed = still_failed
+
+    def _write_record(self, data: dict, instance=None) -> Optional[str]:
+        error = super()._write_record(data, instance)
+        if error and getattr(self, "_row_created", None):
+            # The row's own transaction would keep what _resolve_links
+            # auto-created for it; a failed incident must not leave them.
+            transaction.set_rollback(True)
+        return error
+
+    def after_write(self, instance, created: bool) -> None:
+        # Counted only once the row is saved: a failed row rolls its
+        # auto-created objects back with it.
+        for key, names in getattr(self, "_row_created", {}).items():
+            self.side_effects.setdefault(key, []).extend(names)
+        tasks = getattr(self, "_row_tasks", None)
+        if tasks is not None:
+            instance.task_templates.set(tasks)
+
+    def _resolve_links(self, record: dict, data: dict, folder_id) -> Optional[Error]:
+        """Fill the incident's link fields from their columns. Missing assets,
+        threats and tasks are created (labelled auto-created) when the importer
+        may add them; anything else that matches nothing is left unlinked and
+        listed in the row's warning."""
+        problems: list[str] = []
+        self._row_created: dict[str, list[str]] = {}
+        self._row_tasks: Optional[list] = None
+
+        present, value = self._column(record, "owners")
+        if present:
+            unresolved: list[str] = []
+            data["owners"] = _resolve_owners(value, unresolved)
+            if warning := _owner_warning(record, unresolved):
+                problems.append(warning.error)
+
+        resolvers = {
+            "threats": lambda v: _resolve_threats(v, self._threat_lookup(folder_id)),
+            "assets": lambda v: _link_nearest(
+                v, Asset.objects.filter(id__in=self._viewable(Asset)), folder_id
+            ),
+            "qualifications": _resolve_qualifications,
+            "entities": lambda v: _link_nearest(
+                v, Entity.objects.filter(id__in=self._viewable(Entity)), folder_id
+            ),
+            "risk_scenarios": lambda v: _link_nearest(
+                v,
+                RiskScenario.objects.filter(id__in=self._viewable(RiskScenario)),
+                folder_id,
+                folder_field="risk_assessment__folder_id",
+            ),
+        }
+        for field_name, resolve in resolvers.items():
+            present, value = self._column(record, field_name)
+            if not present:
+                continue
+            resolved = resolve(value)
+            if field_name == "assets":
+                self._create_missing(
+                    resolved,
+                    "assets",
+                    Asset,
+                    AssetWriteSerializer,
+                    folder_id,
+                    {"type": Asset.Type.SUPPORT},
+                )
+            elif field_name == "threats":
+                self._create_missing(
+                    resolved, "threats", Threat, ThreatWriteSerializer, folder_id
+                )
+            data[field_name] = resolved.ids
+            label = self.LINK_LABELS[field_name]
+            if resolved.failed:
+                problems.append(
+                    f"Could not resolve {label}: {', '.join(resolved.failed)}"
+                )
+            if resolved.ambiguous:
+                problems.append(
+                    f"Several {label} match {', '.join(resolved.ambiguous)}; "
+                    "use the ref_id to pick one"
+                )
+
+        # Tasks hold the link to the incident, so they are linked after the
+        # incident is saved (after_write).
+        present, value = self._column(record, "tasks")
+        if present:
+            resolved = _link_nearest(
+                value,
+                TaskTemplate.objects.filter(id__in=self._viewable(TaskTemplate)),
+                folder_id,
+            )
+            self._create_missing(
+                resolved,
+                "tasks",
+                TaskTemplate,
+                TaskTemplateWriteSerializer,
+                folder_id,
+                {"is_recurrent": False},
+            )
+            blank = not str(value or "").strip()
+            if resolved.ids or blank:
+                self._row_tasks = resolved.ids
+            if resolved.failed:
+                problems.append(f"Could not resolve tasks: {', '.join(resolved.failed)}")
+            if resolved.ambiguous:
+                problems.append(
+                    f"Several tasks match {', '.join(resolved.ambiguous)}; "
+                    "use the ref_id to pick one"
+                )
+
+        if not problems:
+            return None
+        return Error(record=record, error="; ".join(problems), is_warning=True)
 
 
 class TaskTemplateRecordConsumer(RecordConsumer[None]):

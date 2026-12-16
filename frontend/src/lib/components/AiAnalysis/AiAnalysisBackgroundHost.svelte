@@ -14,6 +14,8 @@
 
 	let job = $derived($activeAiAnalysisJob);
 	let onAnalysisPage = $derived(job ? isOnAnalysisPage(page.url.pathname, job) : false);
+	// The page's own side panel shows this job: no modal or indicator here.
+	let shownInPanel = $derived(!!job?.panelAttached && onAnalysisPage);
 	let indicatorBottomClass = $derived(
 		onAnalysisPage && job?.entityType === 'requirement' ? 'bottom-24' : 'bottom-6'
 	);
@@ -23,7 +25,7 @@
 	}
 </script>
 
-{#if job?.showProgressModal}
+{#if job?.showProgressModal && !shownInPanel}
 	<AiAnalysisProgressModal
 		open={true}
 		title={job.progressTitle}
@@ -45,7 +47,7 @@
 	/>
 {/if}
 
-{#if job && !job.showProgressModal && (job.status === 'running' || (job.status === 'complete' && job.pendingResult))}
+{#if job && !shownInPanel && !job.showProgressModal && (job.status === 'running' || (job.status === 'complete' && job.pendingResult))}
 	{@const isLoading = job.status === 'running'}
 	<div class="ai-analysis-indicator fixed ltr:right-6 rtl:left-6 z-[55] {indicatorBottomClass} {isLoading ? 'ai-analysis-indicator--loading' : ''}">
 		<div

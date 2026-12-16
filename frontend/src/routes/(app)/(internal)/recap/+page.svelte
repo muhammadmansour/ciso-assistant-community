@@ -3,23 +3,39 @@
 	import { m } from '$paraglide/messages';
 	import { Popover } from '@skeletonlabs/skeleton-svelte';
 	import type { PageData } from './$types';
-	import type { DashboardRiskScenario } from './+page.server';
+	import type { DashboardRiskScenario, RecapDashboard } from './+page.server';
 
 	interface Props { data: PageData; }
-	let { data }: Props = $props();
+	let { data: pageData }: Props = $props();
+
+	// The server streams the dashboard data; until it arrives the page shows a
+	// skeleton with the same layout. `data` keeps its name so the template and
+	// helpers below read exactly as before.
+	let data = $state<RecapDashboard | null>(null);
+	$effect(() => {
+		const pending = pageData.dashboard;
+		let current = true;
+		data = null;
+		Promise.resolve(pending).then((d) => {
+			if (current) data = d;
+		});
+		return () => {
+			current = false;
+		};
+	});
 
 	// ─── Legislative Updates helpers ─────────────────────────────────────────
 	function impactBadgeClass(level: string): string {
 		switch (level) {
-			case 'high':   return 'bg-red-50 text-red-800 ring-red-200/60';
-			case 'medium': return 'bg-amber-50 text-amber-800 ring-amber-200/60';
-			case 'low':    return 'bg-emerald-50 text-emerald-800 ring-emerald-200/60';
-			default:       return 'bg-slate-50 text-slate-600 ring-slate-200/60';
+			case 'high':   return 'bg-rose-50 text-rose-700';
+			case 'medium': return 'bg-amber-50 text-amber-700';
+			case 'low':    return 'bg-emerald-50 text-emerald-700';
+			default:       return 'bg-slate-100 text-slate-600';
 		}
 	}
 	function impactDotClass(level: string): string {
 		switch (level) {
-			case 'high':   return 'bg-red-500';
+			case 'high':   return 'bg-rose-500';
 			case 'medium': return 'bg-amber-500';
 			case 'low':    return 'bg-emerald-500';
 			default:       return 'bg-gray-400';
@@ -27,11 +43,11 @@
 	}
 	function statusBadgeClass(status: string): string {
 		switch (status) {
-			case 'new':            return 'bg-blue-50 text-blue-800 ring-blue-200/60';
-			case 'under_analysis': return 'bg-amber-50 text-amber-800 ring-amber-200/60';
-			case 'pending_review': return 'bg-orange-50 text-orange-800 ring-orange-200/60';
-			case 'completed':      return 'bg-emerald-50 text-emerald-800 ring-emerald-200/60';
-			default:               return 'bg-slate-50 text-slate-600 ring-slate-200/60';
+			case 'new':            return 'bg-blue-50 text-blue-700';
+			case 'under_analysis': return 'bg-amber-50 text-amber-700';
+			case 'pending_review': return 'bg-orange-50 text-orange-700';
+			case 'completed':      return 'bg-emerald-50 text-emerald-700';
+			default:               return 'bg-slate-100 text-slate-600';
 		}
 	}
 	function formatDate(dateStr: string | null | undefined): string {
@@ -59,7 +75,7 @@
 	}
 
 	const scopedScenarios = $derived.by(() => {
-		const all = data.scenarios as DashboardRiskScenario[];
+		const all = (data?.scenarios ?? []) as DashboardRiskScenario[];
 		return riskScope === 'external'
 			? all.filter(isExternalScenario)
 			: all.filter((s) => !isExternalScenario(s));
@@ -80,20 +96,19 @@
 	}
 
 	function cellBg(count: number, score: number): string {
-		if (count === 0) return '#f1f5f9';
-		if (score >= 20) return '#dc2626';
-		if (score >= 12) return '#ea580c';
-		if (score >= 6)  return '#f59e0b';
-		if (score >= 2)  return '#22c55e';
-		return '#86efac';
+		if (count === 0) return '#f3f5f8';
+		if (score >= 20) return '#e5484d';
+		if (score >= 12) return '#f08c4a';
+		if (score >= 6)  return '#f5c451';
+		if (score >= 2)  return '#4cb782';
+		return '#a8e0c2';
 	}
 	function cellFg(count: number, score: number): string {
 		if (count === 0) return '#94a3b8';
-		return score >= 7 ? '#fff' : '#1e293b';
+		return score >= 12 || (score >= 2 && score < 6) ? '#fff' : '#0a1628';
 	}
 	function cellStyle(count: number, score: number): string {
-		const shadow = count > 0 ? 'box-shadow: 0 2px 8px rgba(15,23,42,0.12);' : '';
-		return `background-color: ${cellBg(count, score)}; color: ${cellFg(count, score)}; ${shadow}`;
+		return `background-color: ${cellBg(count, score)}; color: ${cellFg(count, score)};`;
 	}
 
 	const heatmapCellScenarios = $derived.by(() => {
@@ -128,7 +143,7 @@
 
 	const categoryRiskMax = $derived.by((): CategoryMax[] => {
 		const map = new Map<string, { maxResidual: number; maxInherent: number }>();
-		for (const s of data.scenarios as DashboardRiskScenario[]) {
+		for (const s of (data?.scenarios ?? []) as DashboardRiskScenario[]) {
 			const rv  = (s.residual_level as any)?.value ?? -1;
 			const iv  = (s.inherent_level as any)?.value ?? -1;
 			const rScore = rv >= 0 ? (rv + 1) * 5 : 0;
@@ -148,14 +163,14 @@
 	});
 
 	function severityStyle(score: number): string {
-		if (score >= 15) return 'bg-gradient-to-br from-red-500 to-rose-600 text-white shadow-sm shadow-red-200';
-		if (score >= 7)  return 'bg-gradient-to-br from-amber-400 to-orange-500 text-white shadow-sm shadow-amber-200';
-		return 'bg-gradient-to-br from-emerald-400 to-teal-500 text-white shadow-sm shadow-emerald-200';
+		if (score >= 15) return 'bg-rose-50 text-rose-700';
+		if (score >= 7)  return 'bg-amber-50 text-amber-700';
+		return 'bg-emerald-50 text-emerald-700';
 	}
 
 	// ─── TPRM ─────────────────────────────────────────────────────────────────
 	const tprmRows = $derived(
-		(data.tprmMetrics ?? [])
+		(data?.tprmMetrics ?? [])
 			.map((r) => ({
 				...r,
 				score: typeof r.review_progress === 'number' ? r.review_progress
@@ -166,9 +181,9 @@
 	);
 
 	function tprmBarColor(score: number): string {
-		if (score >= 80) return 'bg-gradient-to-r from-emerald-500 via-emerald-400 to-teal-400 shadow-sm shadow-emerald-200/80';
-		if (score >= 60) return 'bg-gradient-to-r from-amber-500 via-amber-400 to-yellow-400 shadow-sm shadow-amber-200/80';
-		return 'bg-gradient-to-r from-red-500 via-rose-500 to-orange-400 shadow-sm shadow-red-200/80';
+		if (score >= 80) return 'bg-emerald-500';
+		if (score >= 60) return 'bg-amber-400';
+		return 'bg-rose-500';
 	}
 
 	// ─── Policy governance posture (5-row panel) ──────────────────────────────
@@ -177,6 +192,7 @@
 	// to /policies with a matching filter so the user lands on the exact
 	// subset.
 	const postureRows = $derived.by(() => {
+		if (!data) return [];
 		const p = data.policyPosture;
 		const todayISO = new Date().toISOString().split('T')[0];
 		const in90 = new Date();
@@ -188,7 +204,7 @@
 				label: m.policyRowPublishedActive(),
 				count: p.published_active,
 				href: '/policies?is_published=true&status=active',
-				accent: 'border-l-emerald-500',
+				accent: 'border-l-emerald-400',
 				dot:    'bg-emerald-500'
 			},
 			{
@@ -196,7 +212,7 @@
 				label: m.policyRowReviewDue90d(),
 				count: p.review_due_90d,
 				href: `/policies?expiry_date__gte=${todayISO}&expiry_date__lte=${in90ISO}`,
-				accent: 'border-l-amber-500',
+				accent: 'border-l-amber-400',
 				dot:    'bg-amber-500'
 			},
 			{
@@ -204,7 +220,7 @@
 				label: m.policyRowExpired(),
 				count: p.expired,
 				href: `/policies?expiry_date__lt=${todayISO}`,
-				accent: 'border-l-red-500',
+				accent: 'border-l-rose-400',
 				dot:    'bg-red-500'
 			},
 			{
@@ -212,7 +228,7 @@
 				label: m.policyRowOpenFindings(),
 				count: p.with_open_findings,
 				href: '/policies?has_open_findings=true',
-				accent: 'border-l-rose-500',
+				accent: 'border-l-rose-300',
 				dot:    'bg-rose-500'
 			},
 			{
@@ -220,7 +236,7 @@
 				label: m.policyRowUnassigned(),
 				count: p.unassigned,
 				href: '/policies?is_assigned=false',
-				accent: 'border-l-slate-400',
+				accent: 'border-l-slate-300',
 				dot:    'bg-slate-400'
 			}
 		];
@@ -228,7 +244,7 @@
 
 	// ─── Policies by open findings (horizontal bars) ──────────────────────────
 	const policyFindingsRows = $derived(
-		(data.policyFindings ?? [])
+		(data?.policyFindings ?? [])
 			.filter((r) => r.count > 0)
 			.sort((a, b) => b.count - a.count)
 			.slice(0, 8)
@@ -239,9 +255,9 @@
 	);
 
 	function policyFindingsBarColor(count: number): string {
-		if (count >= 5) return 'bg-gradient-to-r from-red-600 via-rose-500 to-orange-500 shadow-sm shadow-red-200/80';
-		if (count >= 2) return 'bg-gradient-to-r from-amber-500 to-orange-400 shadow-sm shadow-amber-200/80';
-		return 'bg-gradient-to-r from-orange-400 to-amber-300 shadow-sm shadow-orange-200/60';
+		if (count >= 5) return 'bg-rose-500';
+		if (count >= 2) return 'bg-orange-400';
+		return 'bg-amber-300';
 	}
 
 	// ─── Compliance donut ─────────────────────────────────────────────────────
@@ -251,21 +267,51 @@
 		const fill = (score / 100) * circ;
 		const cx   = size / 2;
 		const cy   = size / 2;
-		const color = score >= 75 ? '#16a34a' : score >= 50 ? '#d97706' : '#dc2626';
-		const colorEnd = score >= 75 ? '#059669' : score >= 50 ? '#ea580c' : '#e11d48';
+		const color = score >= 75 ? '#10a36b' : score >= 50 ? '#e09b1a' : '#e5484d';
+		const colorEnd = color;
 		return { r, circ, fill, cx, cy, color, colorEnd, size, sw };
 	}
 
 	function frameworkAccentClass(score: number): string {
-		if (score >= 75) return 'border-t-emerald-500';
-		if (score >= 50) return 'border-t-amber-500';
-		return 'border-t-rose-500';
+		if (score >= 75) return 'bg-emerald-500';
+		if (score >= 50) return 'bg-amber-400';
+		return 'bg-rose-500';
 	}
 
 	function categoryRowAccent(score: number): string {
-		if (score >= 15) return 'border-l-red-500';
-		if (score >= 7) return 'border-l-amber-500';
-		return 'border-l-emerald-500';
+		if (score >= 15) return 'bg-rose-500';
+		if (score >= 7) return 'bg-amber-400';
+		return 'bg-emerald-500';
+	}
+
+	// Cards fade and rise into view as the page scrolls. Cards that share a
+	// row (e.g. the framework cards) come in one after another.
+	function revealCards(node: HTMLElement) {
+		const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+		const cards = Array.from(node.querySelectorAll<HTMLElement>('.dashboard-card'));
+		if (reduce || !('IntersectionObserver' in window)) return;
+		for (const card of cards) card.classList.add('reveal');
+		// Paint the hidden state before anything is revealed; otherwise cards
+		// already on screen skip straight to the end and nothing animates.
+		void node.offsetHeight;
+
+		const STEP = 160; // ms between cards that come into view together
+		const observer = new IntersectionObserver(
+			(entries) => {
+				const visible = entries
+					.filter((e) => e.isIntersecting)
+					.map((e) => e.target as HTMLElement)
+					.sort((a, b) => cards.indexOf(a) - cards.indexOf(b));
+				visible.forEach((card, i) => {
+					card.style.setProperty('--reveal-delay', `${i * STEP}ms`);
+					card.classList.add('revealed');
+					observer.unobserve(card);
+				});
+			},
+			{ rootMargin: '0px 0px -10% 0px', threshold: 0.12 }
+		);
+		cards.forEach((card) => observer.observe(card));
+		return { destroy: () => observer.disconnect() };
 	}
 
 	function daysUntil(date: string | null | undefined): number | null {
@@ -276,31 +322,149 @@
 	}
 </script>
 
-<div class="brand-dashboard font-cairo space-y-6 p-5 md:p-6">
+<div class="brand-dashboard font-cairo space-y-6 p-5 md:p-6" aria-busy={!data}>
+{#if !data}
+	<!-- Skeleton: same cards, grids and sizes as the loaded dashboard -->
+	<div class="recap-skeleton space-y-6" data-testid="recap-skeleton" role="status" aria-label={m.loading()}>
+		<!-- Latest updates -->
+		<div class="dashboard-card">
+			<div class="dashboard-card-header flex items-center justify-between px-5 py-4">
+				<div class="flex items-center gap-2.5"><span class="sk h-4 w-4 rounded"></span><span class="sk h-5 w-40"></span></div>
+				<span class="sk h-4 w-24"></span>
+			</div>
+			<div class="divide-y divide-slate-100">
+				{#each Array(5) as _}
+					<div class="flex items-center gap-4 px-5 py-5">
+						<div class="flex-1 min-w-0 space-y-2">
+							<span class="sk block h-3 w-32"></span>
+							<span class="sk block h-4 w-3/4"></span>
+							<span class="sk block h-3 w-1/2"></span>
+						</div>
+						<div class="flex items-center gap-2.5 shrink-0">
+							<span class="sk h-8 w-20 rounded-lg"></span>
+							<span class="sk h-8 w-20 rounded-lg"></span>
+						</div>
+					</div>
+				{/each}
+			</div>
+		</div>
+
+		<!-- Framework score cards -->
+		<div class="grid grid-cols-2 lg:grid-cols-4 gap-5">
+			{#each Array(4) as _}
+				<div class="dashboard-card p-5 min-h-[148px]">
+					<div class="flex items-start justify-between gap-3">
+						<div class="flex-1 min-w-0 space-y-2.5">
+							<span class="sk block h-4 w-3/4"></span>
+							<span class="sk block h-3 w-1/2"></span>
+							<span class="sk block h-3 w-2/3"></span>
+							<span class="sk block h-6 w-24 rounded-full"></span>
+						</div>
+						<span class="sk h-24 w-24 shrink-0 rounded-full"></span>
+					</div>
+				</div>
+			{/each}
+		</div>
+
+		<!-- Risk heatmap -->
+		<div class="dashboard-card">
+			<div class="dashboard-card-header flex items-center justify-between px-5 py-4 gap-3 flex-wrap">
+				<div class="flex items-center gap-2.5"><span class="sk h-4 w-4 rounded"></span><span class="sk h-4 w-32"></span></div>
+				<div class="flex items-center gap-3"><span class="sk h-8 w-32 rounded-lg"></span><span class="sk h-8 w-48 rounded-lg"></span></div>
+			</div>
+			<div class="p-4">
+				<div class="grid grid-cols-5 gap-1.5 ms-4">
+					{#each Array(25) as _}
+						<span class="sk h-12 rounded-lg"></span>
+					{/each}
+				</div>
+			</div>
+		</div>
+
+		<!-- Highest residual risk by category -->
+		<div class="dashboard-card">
+			<div class="dashboard-card-header px-5 py-4">
+				<div class="flex items-center gap-2.5"><span class="sk h-4 w-4 rounded"></span><span class="sk h-4 w-56"></span></div>
+			</div>
+			<div class="divide-y divide-slate-100">
+				{#each Array(4) as _}
+					<div class="flex items-center justify-between px-5 py-4">
+						<span class="sk h-4 w-1/3"></span>
+						<span class="sk h-9 w-10 rounded-lg"></span>
+					</div>
+				{/each}
+			</div>
+		</div>
+
+		<!-- Policy posture + third-party results -->
+		<div class="grid grid-cols-1 sm:grid-cols-2 gap-5">
+			<div class="dashboard-card">
+				<div class="dashboard-card-header px-5 py-4">
+					<div class="flex items-center gap-2.5"><span class="sk h-4 w-4 rounded"></span><span class="sk h-4 w-44"></span></div>
+				</div>
+				<div class="divide-y divide-slate-100">
+					{#each Array(5) as _}
+						<div class="flex items-center justify-between px-5 py-3.5">
+							<span class="sk h-4 w-1/2"></span>
+							<span class="sk h-4 w-8"></span>
+						</div>
+					{/each}
+				</div>
+			</div>
+			<div class="dashboard-card">
+				<div class="dashboard-card-header px-5 py-4">
+					<div class="flex items-center gap-2.5"><span class="sk h-4 w-4 rounded"></span><span class="sk h-4 w-44"></span></div>
+				</div>
+				<div class="px-5 py-5 space-y-5">
+					{#each Array(4) as _}
+						<div class="space-y-2.5">
+							<div class="flex items-center justify-between"><span class="sk h-4 w-1/3"></span><span class="sk h-4 w-10"></span></div>
+							<span class="sk block h-2 w-full rounded-full"></span>
+						</div>
+					{/each}
+				</div>
+			</div>
+		</div>
+
+		<!-- Policies by open findings -->
+		<div class="dashboard-card">
+			<div class="dashboard-card-header px-5 py-4">
+				<div class="flex items-center gap-2.5"><span class="sk h-4 w-4 rounded"></span><span class="sk h-4 w-48"></span></div>
+			</div>
+			<div class="px-5 py-5 space-y-5">
+				{#each Array(3) as _}
+					<div class="space-y-2.5">
+						<div class="flex items-center justify-between"><span class="sk h-4 w-1/3"></span><span class="sk h-4 w-6"></span></div>
+						<span class="sk block h-2 w-full rounded-full"></span>
+					</div>
+				{/each}
+			</div>
+		</div>
+	</div>
+{:else}
+<div class="space-y-6" use:revealCards>
 
 	<!-- ══════════════════ Legislative Updates — unified list ══════════════════ -->
 	<div class="dashboard-card">
 		<div class="dashboard-card-header flex items-center justify-between px-5 py-4">
 			<h2 class="dashboard-title-lg flex items-center gap-2.5">
-				<span class="dashboard-icon-badge bg-blue-100 text-blue-600"><i class="fa-solid fa-scale-balanced text-sm"></i></span>
+				<i class="dashboard-title-icon fa-solid fa-scale-balanced"></i>
 				{m.latestUpdates()}
 			</h2>
 			<a href="/legislative-updates"
 				class="dashboard-link text-sm font-semibold flex items-center gap-1.5">
 				{m.viewAllUpdates()}
-				<i class="fa-solid fa-chevron-right text-xs"></i>
+				<i class="fa-solid fa-chevron-right rtl:rotate-180 text-xs"></i>
 			</a>
 		</div>
 
 		{#if data.legislative.items.length === 0}
 			<div class="flex flex-col items-center justify-center py-12 text-slate-400">
-				<div class="w-14 h-14 rounded-2xl bg-slate-100 flex items-center justify-center mb-3">
-					<i class="fa-solid fa-inbox text-2xl text-slate-300"></i>
-				</div>
+				<i class="fa-solid fa-inbox text-xl text-slate-300 mb-2.5"></i>
 				<p class="text-sm font-medium">لا توجد مستجدات</p>
 			</div>
 		{:else}
-			<div class="divide-y divide-slate-100/80">
+			<div class="divide-y divide-slate-100">
 				{#each data.legislative.items.slice(0, 5) as item (item.id)}
 					<a href="/legislative-updates/{item.id}"
 						class="dashboard-list-row flex items-center gap-4 px-5 py-5 group">
@@ -308,13 +472,13 @@
 						<div class="flex-1 min-w-0">
 							<div class="flex items-center gap-2 mb-1.5">
 								{#if item.source}
-									<span class="text-sm text-slate-400 font-medium">({item.source})</span>
+									<span class="text-sm text-slate-500 font-normal">({item.source})</span>
 								{/if}
 								{#if item.published_at}
-									<span class="text-sm text-slate-400 font-medium">{formatDate(item.published_at)}</span>
+									<span class="text-sm text-slate-500 font-normal">{formatDate(item.published_at)}</span>
 								{/if}
 							</div>
-							<p class="text-base font-bold text-slate-900 leading-snug line-clamp-1 group-hover:text-blue-700 transition-colors tracking-tight">
+							<p class="text-base font-semibold text-[#0a1628] leading-snug line-clamp-1 group-hover:text-[#0064B0] transition-colors tracking-tight">
 								{item.title}
 							</p>
 							{#if item.description}
@@ -324,17 +488,17 @@
 						<!-- Badges: status · impact · link -->
 						<div class="flex items-center gap-2.5 shrink-0">
 							{#if item.status}
-								<span class="dashboard-badge text-sm px-3 py-1.5 rounded-lg font-semibold ring-1 ring-inset {statusBadgeClass(item.status)}">
+								<span class="dashboard-badge text-xs px-2.5 py-1 rounded-full font-medium {statusBadgeClass(item.status)}">
 									{item.status_label || item.status}
 								</span>
 							{/if}
 							{#if item.impact_level}
-								<span class="dashboard-badge text-sm px-3 py-1.5 rounded-lg font-semibold flex items-center gap-1.5 ring-1 ring-inset {impactBadgeClass(item.impact_level)}">
-									<span class="w-2 h-2 rounded-full {impactDotClass(item.impact_level)} shadow-sm"></span>
+								<span class="dashboard-badge text-xs px-2.5 py-1 rounded-full font-medium flex items-center gap-1.5 {impactBadgeClass(item.impact_level)}">
+									<span class="w-1.5 h-1.5 rounded-full {impactDotClass(item.impact_level)}"></span>
 									{item.impact_label || item.impact_level}
 								</span>
 							{/if}
-							<i class="fa-solid fa-arrow-up-right-from-square text-sm text-slate-300 group-hover:text-blue-500 transition-colors ml-1"></i>
+							<i class="fa-solid fa-arrow-up-right-from-square text-xs text-slate-300 group-hover:text-[#0077CC] transition-colors ms-1"></i>
 						</div>
 					</a>
 				{/each}
@@ -346,47 +510,50 @@
 	{#if data.frameworks.length > 0}
 		<div class="grid grid-cols-2 lg:grid-cols-4 gap-5">
 			{#each data.frameworks.slice(0, 4) as fwk, i}
-				{@const dp   = donutParams(fwk.progress, 96, 8)}
+				{@const dp   = donutParams(fwk.progress, 88, 6)}
 				{@const days = daysUntil(fwk.due_date)}
 				{@const href = fwk.assessmentId
 					? `/compliance-assessments/${fwk.assessmentId}`
 					: '/compliance-assessments'}
 				<a href={href}
-					class="dashboard-card dashboard-card-hover border-t-4 {frameworkAccentClass(fwk.progress)} p-5 min-h-[148px] text-left block">
+					class="dashboard-card dashboard-card-hover p-5 min-h-[148px] text-start block">
 					<div class="flex items-start justify-between gap-3">
 						<div class="flex-1 min-w-0">
-							<h4 class="text-base font-bold text-slate-900 truncate tracking-tight">{fwk.name}</h4>
+							<h4 class="flex items-center gap-2 text-[15px] font-semibold text-[#0a1628] tracking-tight">
+								<span class="h-1.5 w-1.5 shrink-0 rounded-full {frameworkAccentClass(fwk.progress)}"></span>
+								<span class="truncate">{fwk.name}</span>
+							</h4>
 							<p class="text-sm text-slate-500 mt-1 font-medium tabular-nums">
 								{fwk.assessmentsCount}
 								{fwk.assessmentsCount === 1 ? m.assessmentSingular() : m.assessmentPlural()}
 							</p>
 							<div class="flex items-center gap-1.5 mt-2">
-								<i class="fa-solid fa-arrow-trend-up text-xs text-emerald-500"></i>
-								<span class="text-xs text-emerald-600 font-semibold">+0% مقارنة بالشهر الماضي</span>
+								<i class="fa-solid fa-arrow-trend-up text-[10px] text-slate-400"></i>
+								<span class="text-xs text-slate-500">+0% مقارنة بالشهر الماضي</span>
 							</div>
 							{#if days !== null && days >= 0}
 								<div class="mt-2.5">
-									<span class="inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1 rounded-full
-										{days <= 14 ? 'bg-amber-100 text-amber-700 ring-1 ring-amber-200' : 'bg-slate-100 text-slate-600 ring-1 ring-slate-200'}">
+									<span class="inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-full
+										{days <= 14 ? 'bg-amber-50 text-amber-700' : 'bg-slate-100 text-slate-600'}">
 										<i class="fa-regular fa-calendar text-[10px]"></i>
 										{m.auditInDays({ count: days })}
 									</span>
 								</div>
 							{/if}
 						</div>
-						<svg width={dp.size} height={dp.size} viewBox="0 0 {dp.size} {dp.size}" class="shrink-0 drop-shadow-sm">
+						<svg width={dp.size} height={dp.size} viewBox="0 0 {dp.size} {dp.size}" class="shrink-0">
 							<defs>
 								<linearGradient id="donutGrad-{i}" x1="0%" y1="0%" x2="100%" y2="100%">
 									<stop offset="0%" stop-color={dp.color} />
 									<stop offset="100%" stop-color={dp.colorEnd} />
 								</linearGradient>
 							</defs>
-							<circle cx={dp.cx} cy={dp.cy} r={dp.r} fill="none" stroke="#e2e8f0" stroke-width={dp.sw} />
+							<circle cx={dp.cx} cy={dp.cy} r={dp.r} fill="none" stroke="#f1f4f8" stroke-width={dp.sw} />
 							<circle cx={dp.cx} cy={dp.cy} r={dp.r} fill="none" stroke="url(#donutGrad-{i})"
 								stroke-width={dp.sw} stroke-dasharray="{dp.fill} {dp.circ}"
 								stroke-linecap="round" transform="rotate(-90 {dp.cx} {dp.cy})" />
 							<text x={dp.cx} y={dp.cy + 1} text-anchor="middle" dominant-baseline="central"
-								font-size="17" font-weight="800" fill="#0f172a" font-family="Cairo, sans-serif">{fwk.progress}%</text>
+								font-size="18" font-weight="700" fill="#0a1628" font-family="Cairo, sans-serif">{fwk.progress}<tspan font-size="11" font-weight="600" fill="#94a3b8">%</tspan></text>
 						</svg>
 					</div>
 				</a>
@@ -398,37 +565,37 @@
 	<div class="dashboard-card">
 		<div class="dashboard-card-header flex items-center justify-between px-5 py-4 gap-3 flex-wrap">
 			<h3 class="dashboard-title flex items-center gap-2.5">
-				<span class="dashboard-icon-badge bg-violet-100 text-violet-600"><i class="fa-solid fa-table-cells text-xs"></i></span>
+				<i class="dashboard-title-icon fa-solid fa-table-cells"></i>
 				{m.riskMap()}
 			</h3>
 			<div class="flex items-center gap-3 flex-wrap">
-				<div class="dashboard-toggle-group flex rounded-xl border border-slate-200/80 overflow-hidden shadow-sm">
+				<div class="dashboard-toggle-group flex rounded-full bg-slate-100 p-1">
 					<button type="button" onclick={() => (riskScope = 'internal')}
-						class="px-3.5 py-2 text-xs font-bold transition-all
-							{riskScope === 'internal' ? 'bg-gradient-to-r from-blue-600 to-blue-500 text-white shadow-inner' : 'bg-white text-slate-500 hover:bg-slate-50'}">
+						class="rounded-full px-3.5 py-1.5 text-xs font-semibold transition-all
+							{riskScope === 'internal' ? 'bg-white text-[#0a1628] shadow-sm' : 'bg-transparent text-slate-500 hover:text-[#0a1628]'}">
 						{m.internal()}
 					</button>
 					<button type="button" onclick={() => (riskScope = 'external')}
-						class="px-3.5 py-2 text-xs font-bold transition-all
-							{riskScope === 'external' ? 'bg-gradient-to-r from-blue-600 to-blue-500 text-white shadow-inner' : 'bg-white text-slate-500 hover:bg-slate-50'}">
+						class="rounded-full px-3.5 py-1.5 text-xs font-semibold transition-all
+							{riskScope === 'external' ? 'bg-white text-[#0a1628] shadow-sm' : 'bg-transparent text-slate-500 hover:text-[#0a1628]'}">
 						{m.external()}
 					</button>
 				</div>
-				<div class="flex items-center gap-3 px-3 py-1.5 rounded-xl bg-slate-50 ring-1 ring-slate-100">
-					<span class="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600">
-						<span class="w-2.5 h-2.5 rounded-full bg-emerald-500 shadow-sm"></span>
+				<div class="flex items-center gap-4 px-1">
+					<span class="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500">
+						<span class="w-2 h-2 rounded-full bg-emerald-500"></span>
 						{m.low()}
-						<span class="font-extrabold text-slate-900 tabular-nums">{riskLevelCounts.low}</span>
+						<span class="font-semibold text-[#0a1628] tabular-nums">{riskLevelCounts.low}</span>
 					</span>
-					<span class="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600">
-						<span class="w-2.5 h-2.5 rounded-full bg-amber-400 shadow-sm"></span>
+					<span class="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500">
+						<span class="w-2 h-2 rounded-full bg-amber-400"></span>
 						{m.medium()}
-						<span class="font-extrabold text-slate-900 tabular-nums">{riskLevelCounts.medium}</span>
+						<span class="font-semibold text-[#0a1628] tabular-nums">{riskLevelCounts.medium}</span>
 					</span>
-					<span class="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600">
-						<span class="w-2.5 h-2.5 rounded-full bg-red-500 shadow-sm"></span>
+					<span class="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500">
+						<span class="w-2 h-2 rounded-full bg-rose-500"></span>
 						{m.high()}
-						<span class="font-extrabold text-slate-900 tabular-nums">{riskLevelCounts.high}</span>
+						<span class="font-semibold text-[#0a1628] tabular-nums">{riskLevelCounts.high}</span>
 					</span>
 				</div>
 			</div>
@@ -436,9 +603,7 @@
 
 		{#if totalRisks === 0}
 			<div class="flex flex-col items-center justify-center py-12 text-slate-400">
-				<div class="w-14 h-14 rounded-2xl bg-slate-100 flex items-center justify-center mb-3">
-					<i class="fa-solid fa-inbox text-2xl text-slate-300"></i>
-				</div>
+				<i class="fa-solid fa-inbox text-xl text-slate-300 mb-2.5"></i>
 				<p class="text-sm font-medium">{m.noRiskScenarios()}</p>
 			</div>
 		{:else}
@@ -447,7 +612,7 @@
 					<div class="flex flex-col gap-0.5 mr-1.5">
 						{#each [5, 4, 3, 2, 1] as l}
 							<div class="h-10 flex items-center justify-center">
-								<span class="text-[10px] font-bold text-slate-400 w-3 text-center tabular-nums">{l}</span>
+								<span class="text-[10px] font-medium text-slate-400 w-3 text-center tabular-nums">{l}</span>
 							</div>
 						{/each}
 					</div>
@@ -459,11 +624,11 @@
 									{@const scenarios = heatmapCellScenarios[l - 1][imp - 1]}
 									{@const score = l * imp}
 									{@const cellClass =
-										'h-12 rounded-lg flex items-center justify-center text-sm font-extrabold tabular-nums transition-all duration-200'}
+										'heat-cell h-12 rounded-lg flex items-center justify-center text-sm font-semibold tabular-nums'}
 									{#if count === 1}
 										<Anchor
 											href="/risk-scenarios/{scenarios[0].id}"
-											class="{cellClass} cursor-pointer hover:ring-2 hover:ring-blue-400/70"
+											class="{cellClass} cursor-pointer hover:ring-2 hover:ring-[#0077CC]/30"
 											style={cellStyle(count, score)}
 										>
 											{count}
@@ -472,18 +637,18 @@
 										<Popover triggerBase="w-full" positioning={{ placement: 'top' }}>
 											{#snippet trigger()}
 												<div
-													class="{cellClass} w-full cursor-pointer hover:ring-2 hover:ring-blue-400/70"
+													class="{cellClass} w-full cursor-pointer hover:ring-2 hover:ring-[#0077CC]/30"
 													style={cellStyle(count, score)}
 												>
 													{count}
 												</div>
 											{/snippet}
 											{#snippet content()}
-												<div class="card bg-white border border-gray-200 shadow-lg p-3 min-w-[10rem]">
+												<div class="card bg-white border border-slate-200/80 shadow-lg rounded-xl p-1.5 min-w-[10rem]">
 													{#each scenarios as scenario (scenario.id)}
 														<Anchor
 															href="/risk-scenarios/{scenario.id}"
-															class="block px-2 py-1.5 text-sm text-gray-800 hover:bg-gray-50 rounded"
+															class="block px-2.5 py-1.5 text-sm text-slate-700 hover:bg-slate-50 hover:text-[#0064b0] rounded-lg"
 														>
 															{scenario.ref_id ?? scenario.name ?? scenario.id}
 														</Anchor>
@@ -499,11 +664,11 @@
 						</div>
 						<div class="flex justify-between mt-2 px-1">
 							{#each [1, 2, 3, 4, 5] as i}
-								<span class="text-[10px] font-bold text-slate-400 tabular-nums">{i}</span>
+								<span class="text-[10px] font-medium text-slate-400 tabular-nums">{i}</span>
 							{/each}
 						</div>
 						<div class="text-center mt-1">
-							<span class="text-[10px] font-semibold text-slate-400 uppercase tracking-wider">{m.impactISO()}</span>
+							<span class="text-[10px] font-medium text-slate-500 uppercase tracking-wider">{m.impactISO()}</span>
 						</div>
 					</div>
 				</div>
@@ -516,25 +681,26 @@
 	<div class="dashboard-card">
 		<div class="dashboard-card-header px-5 py-4">
 			<h3 class="dashboard-title flex items-center gap-2.5">
-				<span class="dashboard-icon-badge bg-orange-100 text-orange-600"><i class="fa-solid fa-layer-group text-xs"></i></span>
+				<i class="dashboard-title-icon fa-solid fa-layer-group"></i>
 				{m.highestResidualRiskByCategory()}
 			</h3>
 		</div>
 		{#if categoryRiskMax.length === 0}
 			<div class="flex flex-col items-center justify-center py-12 text-slate-400">
-				<div class="w-14 h-14 rounded-2xl bg-slate-100 flex items-center justify-center mb-3">
-					<i class="fa-solid fa-inbox text-2xl text-slate-300"></i>
-				</div>
+				<i class="fa-solid fa-inbox text-xl text-slate-300 mb-2.5"></i>
 				<p class="text-sm font-medium">{m.noQualificationsYet()}</p>
 			</div>
 		{:else}
-			<div class="divide-y divide-slate-100/80">
+			<div class="divide-y divide-slate-100">
 				{#each categoryRiskMax as cat}
-					<div class="flex items-center justify-between px-5 py-4 border-l-4 {categoryRowAccent(cat.maxResidual)} hover:bg-blue-50/40 transition-colors">
-						<span class="text-sm font-bold text-slate-800 flex-1 truncate tracking-tight">{cat.category}</span>
+					<div class="dashboard-list-row flex items-center justify-between px-5 py-3.5">
+						<span class="flex items-center gap-2.5 text-sm font-medium text-slate-700 flex-1 min-w-0 tracking-tight">
+							<span class="h-1.5 w-1.5 shrink-0 rounded-full {categoryRowAccent(cat.maxResidual)}"></span>
+							<span class="truncate">{cat.category}</span>
+						</span>
 						<div class="flex items-center gap-3 shrink-0">
 							<span class="text-xs font-medium text-slate-400 tabular-nums">مقابل {cat.maxInherent}</span>
-							<span class="inline-flex items-center justify-center min-w-[40px] h-9 rounded-lg text-sm font-extrabold px-3 tabular-nums {severityStyle(cat.maxResidual)}">
+							<span class="inline-flex items-center justify-center min-w-[36px] h-7 rounded-full text-xs font-semibold px-2.5 tabular-nums {severityStyle(cat.maxResidual)}">
 								{cat.maxResidual}
 							</span>
 						</div>
@@ -551,32 +717,30 @@
 		<div class="dashboard-card">
 			<div class="dashboard-card-header px-5 py-4">
 				<h3 class="dashboard-title flex items-center gap-2.5">
-					<span class="dashboard-icon-badge bg-indigo-100 text-indigo-600"><i class="fa-solid fa-shield-check text-xs"></i></span>
+					<i class="dashboard-title-icon fa-solid fa-shield-check"></i>
 					{m.policyGovernancePosture()}
-					<span class="ml-auto text-xs font-medium text-slate-400 tabular-nums">
+					<span class="ms-auto text-xs font-medium text-slate-400 tabular-nums">
 						{data.policyPosture.total}
 					</span>
 				</h3>
 			</div>
 			{#if data.policyPosture.total === 0}
 				<div class="flex flex-col items-center justify-center py-12 text-slate-400">
-					<div class="w-14 h-14 rounded-2xl bg-slate-100 flex items-center justify-center mb-3">
-						<i class="fa-solid fa-inbox text-2xl text-slate-300"></i>
-					</div>
+					<i class="fa-solid fa-inbox text-xl text-slate-300 mb-2.5"></i>
 					<p class="text-sm font-medium">{m.policyPostureNoPolicies()}</p>
 				</div>
 			{:else}
-				<div class="divide-y divide-slate-100/80">
+				<div class="divide-y divide-slate-100">
 					{#each postureRows as row (row.key)}
 						<a href={row.href}
-							class="dashboard-list-row flex items-center justify-between px-5 py-3.5 border-l-4 {row.accent} group">
-							<span class="flex items-center gap-2.5 text-sm font-semibold text-slate-700 tracking-tight">
-								<span class="w-2 h-2 rounded-full {row.dot} shadow-sm"></span>
+							class="dashboard-list-row flex items-center justify-between px-5 py-3.5 group">
+							<span class="flex items-center gap-2.5 text-sm font-medium text-slate-700 tracking-tight">
+								<span class="w-1.5 h-1.5 rounded-full {row.dot}"></span>
 								{row.label}
 							</span>
 							<span class="flex items-center gap-2.5 shrink-0">
-								<span class="text-sm font-extrabold text-slate-900 tabular-nums">{row.count}</span>
-								<i class="fa-solid fa-chevron-right text-[10px] text-slate-300 group-hover:text-blue-500 transition-colors"></i>
+								<span class="text-sm font-semibold text-[#0a1628] tabular-nums">{row.count}</span>
+								<i class="fa-solid fa-chevron-right rtl:rotate-180 text-[10px] text-slate-300 group-hover:text-[#0077CC] transition-all group-hover:translate-x-0.5 rtl:group-hover:-translate-x-0.5"></i>
 							</span>
 						</a>
 					{/each}
@@ -588,33 +752,31 @@
 		<div class="dashboard-card">
 			<div class="dashboard-card-header px-5 py-4">
 				<h3 class="dashboard-title flex items-center gap-2.5">
-					<span class="dashboard-icon-badge bg-teal-100 text-teal-600"><i class="fa-solid fa-building-shield text-xs"></i></span>
+					<i class="dashboard-title-icon fa-solid fa-building-shield"></i>
 					{m.thirdPartyAssessmentResults()}
 				</h3>
 			</div>
 			{#if tprmRows.length === 0}
 				<div class="flex flex-col items-center justify-center py-12 text-slate-400">
-					<div class="w-14 h-14 rounded-2xl bg-slate-100 flex items-center justify-center mb-3">
-						<i class="fa-solid fa-inbox text-2xl text-slate-300"></i>
-					</div>
+					<i class="fa-solid fa-inbox text-xl text-slate-300 mb-2.5"></i>
 					<p class="text-sm font-medium">{m.noEntityAssessments()}</p>
 				</div>
 			{:else}
 				<div class="px-5 py-5 space-y-5">
 					{#each tprmRows as row}
 						<div>
-							<div class="flex items-center justify-between mb-2.5">
-								<span class="text-sm font-bold text-slate-800 truncate flex-1 tracking-tight">{row.provider}</span>
+							<div class="flex items-center justify-between mb-2">
+								<span class="text-sm font-medium text-slate-800 truncate flex-1 tracking-tight">{row.provider}</span>
 								<div class="flex items-center gap-2.5 shrink-0 ml-3">
 									{#if row.due_date}
 										<span class="text-xs font-medium text-slate-400">{formatDate(row.due_date)}</span>
 									{/if}
-									<span class="text-sm font-extrabold tabular-nums {row.score >= 80 ? 'text-emerald-600' : row.score >= 60 ? 'text-amber-600' : 'text-red-600'}">
+									<span class="text-sm font-semibold tabular-nums {row.score >= 80 ? 'text-emerald-700' : row.score >= 60 ? 'text-amber-700' : 'text-rose-600'}">
 										{row.score}%
 									</span>
 								</div>
 							</div>
-							<div class="dashboard-progress-track h-3.5 rounded-full overflow-hidden" dir="ltr">
+							<div class="dashboard-progress-track h-2 rounded-full overflow-hidden" dir="ltr">
 								<div class="h-full rounded-full transition-all duration-500 {tprmBarColor(row.score)}"
 									style:width="{row.score}%"></div>
 							</div>
@@ -632,28 +794,26 @@
 	<div class="dashboard-card">
 		<div class="dashboard-card-header px-5 py-4">
 			<h3 class="dashboard-title flex items-center gap-2.5">
-				<span class="dashboard-icon-badge bg-rose-100 text-rose-600"><i class="fa-solid fa-bug text-xs"></i></span>
+				<i class="dashboard-title-icon fa-solid fa-bug"></i>
 				{m.policiesByOpenFindings()}
 			</h3>
 		</div>
 		{#if policyFindingsRows.length === 0}
 			<div class="flex flex-col items-center justify-center py-12 text-slate-400">
-				<div class="w-14 h-14 rounded-2xl bg-slate-100 flex items-center justify-center mb-3">
-					<i class="fa-solid fa-circle-check text-2xl text-emerald-300"></i>
-				</div>
+				<i class="fa-solid fa-circle-check text-xl text-slate-300 mb-2.5"></i>
 				<p class="text-sm font-medium">{m.policiesByOpenFindingsEmpty()}</p>
 			</div>
 		{:else}
 			<div class="px-5 py-5 space-y-5">
 				{#each policyFindingsRows as row (row.policy_id)}
 					<a href="/policies/{row.policy_id}" class="block group">
-						<div class="flex items-center justify-between mb-2.5">
-							<span class="text-sm font-bold text-slate-800 truncate flex-1 tracking-tight group-hover:text-blue-700 transition-colors">
+						<div class="flex items-center justify-between mb-2">
+							<span class="text-sm font-medium text-slate-800 truncate flex-1 tracking-tight group-hover:text-[#0064B0] transition-colors">
 								{row.name}
 							</span>
-							<span class="text-sm font-extrabold text-rose-600 shrink-0 ml-3 tabular-nums">{row.count}</span>
+							<span class="text-sm font-semibold text-rose-600 shrink-0 ml-3 tabular-nums">{row.count}</span>
 						</div>
-						<div class="dashboard-progress-track h-3.5 rounded-full overflow-hidden" dir="ltr">
+						<div class="dashboard-progress-track h-2 rounded-full overflow-hidden" dir="ltr">
 							<div
 								class="h-full rounded-full transition-all duration-500 {policyFindingsBarColor(row.count)}"
 								style:width="{(row.count / maxPolicyFindingsCount) * 100}%"
@@ -666,12 +826,16 @@
 	</div>
 
 </div>
+{/if}
+</div>
 
 <style>
+	/* Muhkam v2, modern minimal: hairline cards, quiet headers, colour only for data */
 	.brand-dashboard {
-		background: linear-gradient(165deg, #f8fafc 0%, #f1f5f9 45%, #eef2ff 100%);
+		background: #f6f8fb;
 		min-height: 100%;
 		font-family: 'Cairo', sans-serif;
+		color: #334155;
 		-webkit-font-smoothing: antialiased;
 	}
 
@@ -681,61 +845,62 @@
 
 	.dashboard-card {
 		background: #ffffff;
-		border-radius: 1rem;
-		border: 1px solid rgba(226, 232, 240, 0.9);
+		border-radius: 14px;
+		border: 1px solid #e9edf2;
 		overflow: hidden;
-		box-shadow:
-			0 1px 2px rgba(15, 23, 42, 0.04),
-			0 4px 16px rgba(15, 23, 42, 0.06);
 	}
 
 	.dashboard-card-hover {
-		transition: transform 0.2s ease, box-shadow 0.2s ease;
+		transition:
+			border-color 0.2s ease,
+			box-shadow 0.2s ease,
+			transform 0.2s ease;
 	}
 
 	.dashboard-card-hover:hover {
-		transform: translateY(-2px);
-		box-shadow:
-			0 4px 8px rgba(15, 23, 42, 0.06),
-			0 12px 28px rgba(37, 99, 235, 0.1);
+		border-color: #cfe0f0;
+		box-shadow: 0 8px 24px -12px rgba(10, 22, 40, 0.18);
 	}
 
+	/* Headers read as part of the card: no divider, no fill */
 	.dashboard-card-header {
-		border-bottom: 1px solid rgba(226, 232, 240, 0.8);
-		background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%);
+		background: transparent;
+		padding-bottom: 0.5rem;
 	}
 
 	.dashboard-title-lg {
-		font-size: 1.125rem;
-		font-weight: 800;
-		color: #0f172a;
-		letter-spacing: -0.02em;
+		font-size: 1.0625rem;
+		font-weight: 700;
+		color: #0a1628;
+		letter-spacing: -0.01em;
 	}
 
 	.dashboard-title {
 		font-size: 0.9375rem;
-		font-weight: 800;
-		color: #0f172a;
-		letter-spacing: -0.015em;
+		font-weight: 600;
+		color: #0a1628;
+		letter-spacing: -0.005em;
 	}
 
-	.dashboard-icon-badge {
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		width: 2rem;
-		height: 2rem;
-		border-radius: 0.625rem;
-		flex-shrink: 0;
+	.dashboard-title-icon {
+		font-size: 0.8125rem;
+		color: #0077cc;
+		opacity: 0.85;
 	}
 
 	.dashboard-link {
-		color: #2563eb;
+		color: #0064b0;
+		font-weight: 600;
 		transition: color 0.15s ease;
 	}
 
 	.dashboard-link:hover {
-		color: #1d4ed8;
+		color: #004f8c;
+	}
+
+	/* Rows: hairline separators inset from the edges, soft hover */
+	.brand-dashboard :global(.divide-y > *) {
+		border-color: #f1f4f8;
 	}
 
 	.dashboard-list-row {
@@ -743,7 +908,7 @@
 	}
 
 	.dashboard-list-row:hover {
-		background: linear-gradient(90deg, rgba(239, 246, 255, 0.7) 0%, rgba(255, 255, 255, 0) 100%);
+		background: #f8fafc;
 	}
 
 	.dashboard-badge {
@@ -751,8 +916,54 @@
 	}
 
 	.dashboard-progress-track {
-		background: linear-gradient(180deg, #e2e8f0 0%, #f1f5f9 100%);
-		box-shadow: inset 0 1px 3px rgba(15, 23, 42, 0.08);
+		background: #f1f4f8;
+	}
+
+	/* Heatmap cells: flat fills, a quiet lift on hover */
+	.brand-dashboard :global(.heat-cell) {
+		transition:
+			transform 0.15s ease,
+			box-shadow 0.15s ease;
+	}
+	.brand-dashboard :global(a.heat-cell:hover),
+	.brand-dashboard :global(div.heat-cell.cursor-pointer:hover) {
+		transform: translateY(-1px);
+		box-shadow: 0 6px 14px -6px rgba(15, 23, 42, 0.3);
+	}
+
+	/* Skeleton blocks: soft grey with a slow shimmer */
+	.sk {
+		display: inline-block;
+		border-radius: 6px;
+		background: linear-gradient(90deg, #e3e8ee 0%, #eef2f6 40%, #f8fafc 50%, #eef2f6 60%, #e3e8ee 100%);
+		background-size: 200% 100%;
+		animation: sk-shimmer 1.2s linear infinite;
+	}
+	@keyframes sk-shimmer {
+		0% { background-position: 100% 0; }
+		100% { background-position: -100% 0; }
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.sk { animation: none; }
+	}
+
+	/* Scroll reveal (classes added by revealCards) */
+	.brand-dashboard :global(.dashboard-card.reveal) {
+		opacity: 0;
+		transform: translateY(48px) scale(0.96);
+		filter: blur(3px);
+		transition:
+			opacity 1s ease,
+			transform 1.2s cubic-bezier(0.16, 1, 0.3, 1),
+			filter 1s ease,
+			box-shadow 0.2s ease,
+			border-color 0.2s ease;
+		transition-delay: var(--reveal-delay, 0ms), var(--reveal-delay, 0ms), var(--reveal-delay, 0ms), 0ms, 0ms;
+	}
+	.brand-dashboard :global(.dashboard-card.reveal.revealed) {
+		opacity: 1;
+		transform: none;
+		filter: none;
 	}
 
 	.dashboard-trend-chart {

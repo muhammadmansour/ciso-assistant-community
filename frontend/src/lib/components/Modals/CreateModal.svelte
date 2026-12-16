@@ -7,7 +7,11 @@
 	let closeModal = true;
 
 	// Base Classes
-	const cBase = 'card bg-white p-6 w-fit max-w-4xl shadow-2xl space-y-4 rounded-2xl border border-gray-100';
+	// Fixed width: with `w-fit` the modal resized itself to its widest content, so
+	// opening "More" or picking a long option (e.g. a user's name + email) made it
+	// jump wider. Now it keeps one width and long values wrap instead.
+	const cBase =
+		'card bg-white p-6 w-[min(calc(100vw-2rem),48rem)] min-w-0 shadow-2xl space-y-4 rounded-2xl border border-gray-100';
 	const cHeader = 'text-xl font-bold text-gray-900 whitespace-pre-line';
 
 	import ModelForm from '$lib/components/Forms/ModelForm.svelte';
@@ -98,3 +102,27 @@
 		/>
 	</div>
 {/if}
+
+<style>
+	/* Keep fields inside the modal's width: long selected values wrap or
+	   truncate instead of widening the form. */
+	.modal-example-form :global(form),
+	.modal-example-form :global(.multiselect) {
+		min-width: 0;
+		max-width: 100%;
+	}
+	.modal-example-form :global(.multiselect ul.selected) {
+		min-width: 0;
+		flex-wrap: wrap;
+	}
+	.modal-example-form :global(.multiselect ul.selected > li) {
+		max-width: 100%;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.modal-example-form :global(.multiselect ul.options > li) {
+		white-space: normal;
+		overflow-wrap: anywhere;
+	}
+</style>

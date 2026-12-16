@@ -47,79 +47,118 @@
 	});
 </script>
 
-<section class="flex">
-	<button type="button" class:disabled={$pageNumber === 1} onclick={() => setPage('previous')}>
-		{m.previous()}
+<nav class="pager" aria-label="Pagination">
+	<button
+		type="button"
+		class="nav"
+		disabled={$pageNumber === 1}
+		onclick={() => setPage('previous')}
+		aria-label={m.previous()}
+	>
+		<i class="fa-solid fa-chevron-left rtl:rotate-180"></i>
+		<span>{m.previous()}</span>
 	</button>
 	{#if $pages === undefined}
-		<button type="button" onclick={() => setPage($pageNumber)}>
+		<button type="button" class="num active" aria-current="page" onclick={() => setPage($pageNumber)}>
 			{$pageNumber}
 		</button>
 	{:else}
 		{#each $pages as page}
-			<button
-				type="button"
-				class:active={$pageNumber === page}
-				class:ellipse={page === null}
-				onclick={() => setPage(page)}
-			>
-				{page ?? '...'}
-			</button>
+			{#if page === null}
+				<span class="ellipsis" aria-hidden="true">…</span>
+			{:else}
+				<button
+					type="button"
+					class="num"
+					class:active={$pageNumber === page}
+					aria-current={$pageNumber === page ? 'page' : undefined}
+					onclick={() => setPage(page)}
+				>
+					{page}
+				</button>
+			{/if}
 		{/each}
 	{/if}
-	<button type="button" class:disabled={$pageNumber === $pageCount} onclick={() => setPage('next')}>
-		{m.next()}
+	<button
+		type="button"
+		class="nav"
+		disabled={$pageNumber === $pageCount || !$pageCount}
+		onclick={() => setPage('next')}
+		aria-label={m.next()}
+	>
+		<span>{m.next()}</span>
+		<i class="fa-solid fa-chevron-right rtl:rotate-180"></i>
 	</button>
-</section>
+</nav>
 
 <style>
+	.pager {
+		display: flex;
+		align-items: center;
+		gap: 4px;
+	}
 	button {
-		background: white;
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		gap: 6px;
 		height: 32px;
-		width: 32px;
-		color: #6b7280;
-		cursor: pointer;
+		min-width: 32px;
+		padding: 0 8px;
+		border: 1px solid transparent;
+		border-radius: 8px;
+		background: transparent;
+		color: #475569;
 		font-size: 13px;
-		margin: 0;
-		padding: 0;
-		transition: all 0.2s ease;
-		line-height: 32px;
-		border: 1px solid #e5e7eb;
-		border-right: none;
-		outline: none;
+		font-weight: 500;
+		line-height: 1;
+		cursor: pointer;
+		transition:
+			background-color 0.15s ease,
+			border-color 0.15s ease,
+			color 0.15s ease;
 	}
-	button:first-child {
-		border-radius: 8px 0 0 8px;
-		width: auto;
-		min-width: 72px;
+	button.nav {
+		padding: 0 10px;
+		border-color: #e2e8f0;
+		background: #fff;
 	}
-	button:last-child {
-		border-right: 1px solid #e5e7eb;
-		border-radius: 0 8px 8px 0;
-		width: auto;
-		min-width: 72px;
+	button.nav i {
+		font-size: 10px;
 	}
-	button:not(.active):hover {
-		background: #f3f4f6;
-		color: #005FA3;
+	button:not(.active):not(:disabled):hover {
+		background: #f1f5f9;
+		color: #0a1628;
 	}
-	button.ellipse:hover {
-		background: white;
-		cursor: default;
+	button.nav:not(:disabled):hover {
+		border-color: #cbd5e1;
 	}
 	button.active {
-		background: #005FA3;
-		color: white;
+		background: #e8f2fb;
+		border-color: #b9d7f0;
+		color: #0064b0;
 		font-weight: 600;
 		cursor: default;
-		border-color: #005FA3;
 	}
-	button.disabled {
-		opacity: 0.5;
-		cursor: default;
+	button:disabled {
+		color: #cbd5e1;
+		background: #fff;
+		cursor: not-allowed;
 	}
-	button.disabled:hover {
-		background: white;
-		cursor: default;
+	button:focus-visible {
+		outline: none;
+		box-shadow: 0 0 0 3px rgb(0 119 204 / 0.3);
+	}
+	.ellipsis {
+		min-width: 24px;
+		text-align: center;
+		color: #94a3b8;
+		font-size: 13px;
+		user-select: none;
+	}
+	@media (max-width: 640px) {
+		button.nav span {
+			display: none;
+		}
 	}
 </style>

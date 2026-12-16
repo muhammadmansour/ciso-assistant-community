@@ -1655,6 +1655,7 @@ class ThreatViewSet(BaseModelViewSet):
         "library",
         "risk_scenarios",
         "filtering_labels",
+        "incidents",
     ]
     search_fields = ["name", "provider", "description"]
 
@@ -1744,6 +1745,7 @@ class AssetFilter(GenericFilterSet):
             "security_exceptions",
             "applied_controls",
             "filtering_labels",
+            "incidents",
             "personal_data",
             "is_business_function",
             "dora_licenced_activity",
@@ -5770,6 +5772,7 @@ class RiskScenarioFilter(GenericFilterSet):
             "assets": ["exact"],
             "existing_applied_controls": ["exact"],
             "security_exceptions": ["exact"],
+            "incidents": ["exact"],
             "owner": ["exact"],
         }
 
@@ -8351,6 +8354,7 @@ class EvidenceViewSet(BaseModelViewSet):
         "requirement_assessments",
         "name",
         "timeline_entries",
+        "timeline_entries__incident",
         "filtering_labels",
         "findings",
         "findings_assessments",
@@ -13260,6 +13264,7 @@ class IncidentViewSet(ExportMixin, BaseModelViewSet):
         "owners",
         "entities",
         "assets",
+        "risk_scenarios",
     ]
 
     export_config = {
@@ -13372,6 +13377,22 @@ class IncidentViewSet(ExportMixin, BaseModelViewSet):
             )
 
         return super().perform_update(serializer)
+
+    @action(detail=True, methods=["get"], name="Corrective actions of the incident")
+    def corrective_actions(self, request, pk):
+        """Task occurrences linked to this incident, with their review state."""
+        incident = self.get_object()
+        nodes = (
+            TaskNode.objects.filter(
+                task_template__incidents=incident, to_delete=False
+            )
+            .select_related("task_template", "reviewed_by")
+            .prefetch_related("evidences", "task_template__assigned_to")
+            .order_by("due_date", "created_at")
+        )
+        return Response(
+            {"results": [serialize_corrective_action(n, request.user) for n in nodes]}
+        )
 
     @action(detail=True, methods=["get"], name="Incident as PDF")
     def pdf(self, request, pk):
@@ -13787,6 +13808,7 @@ class TaskTemplateFilter(GenericFilterSet):
             "is_recurrent",
             "applied_controls",
             "findings_assessment",
+            "incidents",
             "last_occurrence_status",
             "next_occurrence_status",
             "evidences",
@@ -13827,6 +13849,7 @@ class TaskTemplateViewSet(ExportMixin, BaseModelViewSet):
         "applied_controls",
         "evidences",
         "findings_assessment",
+        "incidents",
         "genericcollection",
     ]
     search_fields = ["ref_id", "name"]
@@ -13843,6 +13866,7 @@ class TaskTemplateViewSet(ExportMixin, BaseModelViewSet):
             "risk_assessments",
             "assets",
             "findings_assessment",
+            "incidents",
         ],
         "fields": {
             "ref_id": {"source": "ref_id", "label": "ref_id", "escape": True},
@@ -13922,6 +13946,15 @@ class TaskTemplateViewSet(ExportMixin, BaseModelViewSet):
                 "label": "evidences",
                 "format": lambda items: ", ".join(
                     escape_excel_formula(item.name) for item in items
+                )
+                if items
+                else "",
+            },
+            "incidents": {
+                "source": "incidents.all",
+                "label": "incidents",
+                "format": lambda items: ", ".join(
+                    escape_excel_formula(str(item)) for item in items
                 )
                 if items
                 else "",
@@ -14571,6 +14604,138 @@ class TaskNodeViewSet(BaseModelViewSet):
         instance: TaskNode = serializer.save()
         instance.save()
         return super().perform_create(serializer)
+
+    @action(detail=True, methods=["post"], name="Accept or return a corrective action")
+    def review(self, request, pk):
+        """The incident owner accepts the work or returns it with a comment.
+
+        Body: {"decision": "accept" | "return", "comment": "..."}; a comment
+        is required to return. Only completed tasks can be reviewed.
+        """
+        node = get_object_or_404(
+            TaskNode.objects.select_related("task_template"), id=pk
+        )
+        if not can_review_task_node(request.user, node):
+            return Response(
+                {"error": "Only the incident owner can review this task."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        decision = request.data.get("decision")
+        comment = (request.data.get("comment") or "").strip()
+        if decision not in ("accept", "return"):
+            return Response(
+                {"decision": "Must be 'accept' or 'return'."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if decision == "return" and not comment:
+            return Response(
+                {"comment": "A comment is required to return the task."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if node.status != "completed":
+            return Response(
+                {"error": "Only a completed task can be reviewed."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if node.review_status == TaskNode.ReviewStatus.ACCEPTED:
+            return Response(
+                {"error": "This task has already been accepted."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        actor = getattr(request.user, "actor", None)
+        with transaction.atomic():
+            node._from_review = True
+            node.review_comment = comment or None
+            node.reviewed_by = actor
+            node.reviewed_at = timezone.now()
+            if decision == "accept":
+                node.review_status = TaskNode.ReviewStatus.ACCEPTED
+            else:
+                node.review_status = TaskNode.ReviewStatus.RETURNED
+                node.status = "in_progress"
+            node.save()
+
+            # Keep the incident's history complete.
+            label = "accepted" if decision == "accept" else "returned"
+            for incident in node.task_template.incidents.all():
+                TimelineEntry.objects.create(
+                    incident=incident,
+                    entry=f"Corrective action {label}: {node.task_template.name}"[:200],
+                    entry_type=TimelineEntry.EntryType.OBSERVATION,
+                    observation=comment or None,
+                    author=actor,
+                    timestamp=timezone.now(),
+                )
+            from core.tasks import send_task_review_notification
+
+            node_id = node.id
+            transaction.on_commit(lambda: send_task_review_notification(node_id))
+
+        return Response(serialize_corrective_action(node, request.user))
+
+
+def can_review_task_node(user, node) -> bool:
+    """True if the user owns one of the task's incidents.
+
+    Owners can be users or teams (leader, deputies, members). An incident with
+    no owners falls back to anyone allowed to change it.
+    """
+    template = node.task_template
+    if not template:
+        return False
+    incidents = list(template.incidents.all())
+    if not incidents:
+        return False
+    for incident in incidents:
+        owners = list(incident.owners.select_related("user", "team"))
+        if not owners:
+            if RoleAssignment.is_access_allowed(
+                user=user,
+                perm=Permission.objects.get(codename="change_incident"),
+                folder=incident.folder,
+            ):
+                return True
+            continue
+        for owner in owners:
+            if owner.user_id and owner.user_id == user.id:
+                return True
+            team = owner.team
+            if team and (
+                team.leader_id == user.id
+                or team.deputies.filter(id=user.id).exists()
+                or team.members.filter(id=user.id).exists()
+            ):
+                return True
+    return False
+
+
+def serialize_corrective_action(node, user) -> dict:
+    template = node.task_template
+    return {
+        "id": str(node.id),
+        "task_template": {"id": str(template.id), "name": template.name},
+        "assigned_to": [
+            {"id": str(a.id), "str": str(a)} for a in template.assigned_to.all()
+        ],
+        "due_date": node.due_date,
+        "status": node.status,
+        "status_label": node.get_status_display(),
+        "observation": node.observation,
+        "evidences": [
+            {"id": str(e.id), "str": e.name} for e in node.evidences.all()
+        ],
+        "review_status": node.review_status,
+        "review_status_label": node.get_review_status_display()
+        if node.review_status
+        else None,
+        "review_comment": node.review_comment,
+        "reviewed_by": str(node.reviewed_by) if node.reviewed_by else None,
+        "reviewed_at": node.reviewed_at,
+        "can_review": node.status == "completed"
+        and node.review_status != TaskNode.ReviewStatus.ACCEPTED
+        and can_review_task_node(user, node),
+    }
 
 
 class TaskNodeEvidenceList(generics.ListAPIView):

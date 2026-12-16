@@ -781,6 +781,25 @@ table.table tbody > tr:hover {
 	font-weight: 700;
 }
 
+/* Minimal tab labels: text only, no button fill (Skeleton gives the label
+   a `btn hover:preset-tonal-primary` background). The underline above marks
+   the selected tab; hover only darkens the text. */
+[data-testid='tabs-control-label'] {
+	background: transparent !important;
+	box-shadow: none !important;
+	padding: 0 2px;
+	height: auto;
+	border-radius: 0;
+	color: inherit;
+	transition: color 0.15s ease;
+}
+[data-testid='tabs-control']:hover [data-testid='tabs-control-label'] {
+	color: var(--brand-navy-900);
+}
+[data-testid='tabs-control'] {
+	opacity: 1 !important;
+}
+
 /* ── Cards: border only; light shadows dropped (menus keep theirs) ── */
 .card,
 .wgrc-card {
@@ -848,5 +867,35 @@ table.table tbody > tr:hover {
 @media (prefers-reduced-motion: reduce) {
 	.wgrc-skeleton {
 		animation: none;
+	}
+}
+
+/* ── Scrollbars: slim, brand-tinted ──────────────────────────────── */
+/* Chrome, Edge, Safari */
+::-webkit-scrollbar {
+	width: 10px;
+	height: 10px;
+}
+::-webkit-scrollbar-track {
+	background: transparent;
+}
+::-webkit-scrollbar-thumb {
+	background-color: #c5d5e6;
+	border-radius: 999px;
+	border: 2px solid transparent;
+	background-clip: padding-box;
+}
+::-webkit-scrollbar-thumb:hover {
+	background-color: #0077cc;
+}
+::-webkit-scrollbar-corner {
+	background: transparent;
+}
+/* Firefox (only where the WebKit pseudo-elements aren't supported, since
+   Chrome ignores them once scrollbar-color is set) */
+@supports not selector(::-webkit-scrollbar) {
+	* {
+		scrollbar-width: thin;
+		scrollbar-color: #c5d5e6 transparent;
 	}
 }

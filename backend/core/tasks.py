@@ -1307,6 +1307,203 @@ def send_policy_assignment_notification(policy_id, assigned_user_emails):
         )
 
 
+def _mailing_enabled() -> bool:
+    """The Settings -> General email notifications switch (read directly)."""
+    try:
+        return bool(
+            GlobalSettings.objects.get(name="general").value.get(
+                "notifications_enable_mailing", False
+            )
+        )
+    except GlobalSettings.DoesNotExist:
+        return False
+
+
+@task()
+def send_incident_assignment_notification(incident_id, assigned_user_emails):
+    """Notify newly-assigned incident owners with a branded email.
+
+    Runs in the background worker so saving the incident never waits on the
+    mail server. Honours the email notifications switch in Settings.
+    """
+    if not assigned_user_emails:
+        return
+    if not _mailing_enabled():
+        logger.warning(
+            "Email notification is disabled. Skipping incident assignment email.",
+            incident_id=str(incident_id),
+        )
+        return
+
+    from core.models import Incident
+
+    try:
+        incident = Incident.objects.select_related("folder").get(id=incident_id)
+    except Incident.DoesNotExist:
+        logger.error(f"Incident with id {incident_id} not found")
+        return
+
+    reported_at = (
+        incident.reported_at.strftime("%Y-%m-%d %H:%M UTC")
+        if incident.reported_at
+        else "Not set"
+    )
+    context = {
+        "incident_id": str(incident.id),
+        "incident_name": incident.name,
+        "incident_ref_id": incident.ref_id or "N/A",
+        "incident_severity": incident.get_severity_display(),
+        "incident_status": incident.get_status_display(),
+        "incident_detection": incident.get_detection_display()
+        if incident.detection
+        else "Not set",
+        "incident_reported_at": reported_at,
+        "incident_description": incident.description or "No description provided",
+        "folder_name": incident.folder.name if incident.folder else "Default",
+    }
+    detail_specs = [
+        ("name_label", incident.name),
+        ("ref_id_label", incident.ref_id or ""),
+        ("severity_label", context["incident_severity"]),
+        ("status_label", context["incident_status"]),
+        ("detection_label", context["incident_detection"]),
+        ("reported_at_label", reported_at),
+        ("description_label", incident.description or ""),
+        ("domain_label", context["folder_name"]),
+    ]
+    object_url = _assignment_url(f"incidents/{incident.id}")
+
+    for email in dict.fromkeys(e for e in assigned_user_emails if e):
+        _deliver_assignment_email(
+            "incident_assignment", context, detail_specs, object_url, email
+        )
+
+
+def _incident_owner_emails(incidents) -> list[str]:
+    emails = []
+    for incident in incidents:
+        for actor in incident.owners.all():
+            emails.extend(actor.get_emails())
+    return list(dict.fromkeys(e for e in emails if e))
+
+
+@task()
+def send_task_status_change_notification(task_node_id, old_status, new_status):
+    """Tell the owners of the incidents a task is linked to that its status changed."""
+    if not _mailing_enabled():
+        logger.warning(
+            "Email notification is disabled. Skipping task status email.",
+            task_node_id=str(task_node_id),
+        )
+        return
+    from core.models import TaskNode
+
+    try:
+        node = TaskNode.objects.select_related("task_template").get(id=task_node_id)
+    except TaskNode.DoesNotExist:
+        logger.error(f"TaskNode with id {task_node_id} not found")
+        return
+    template = node.task_template
+    incidents = list(template.incidents.all()) if template else []
+    emails = _incident_owner_emails(incidents)
+    if not emails:
+        return
+
+    labels = dict(TaskNode.TASK_STATUS_CHOICES)
+    old_label = labels.get(old_status, old_status or "")
+    new_label = labels.get(new_status, new_status or "")
+    assigned_to = ", ".join(str(a) for a in template.assigned_to.all()) or "Nobody"
+    evidence_names = ", ".join(e.name for e in node.evidences.all())
+    incident_names = ", ".join(i.name for i in incidents)
+    due_date = node.due_date.strftime("%Y-%m-%d") if node.due_date else "Not set"
+    review_hint = (
+        "The work is ready for your review: open the incident's Tasks tab to accept it or return it with a comment."
+        if new_status == "completed"
+        else "Open the incident's Tasks tab to follow its corrective actions."
+    )
+    context = {
+        "task_name": template.name,
+        "old_status": old_label,
+        "new_status": new_label,
+        "incident_names": incident_names,
+        "incident_id": str(incidents[0].id),
+        "assigned_to": assigned_to,
+        "due_date": due_date,
+        "observation": node.observation or "None",
+        "evidence_names": evidence_names or "None",
+        "review_hint": review_hint,
+    }
+    detail_specs = [
+        ("name_label", template.name),
+        ("incident_label", incident_names),
+        ("status_label", f"{old_label} → {new_label}"),
+        ("assigned_to_label", assigned_to),
+        ("due_date_label", due_date),
+        ("observation_label", node.observation or ""),
+        ("evidence_label", evidence_names),
+    ]
+    object_url = _assignment_url(f"incidents/{incidents[0].id}")
+    for email in emails:
+        _deliver_assignment_email(
+            "task_status_changed", context, detail_specs, object_url, email
+        )
+
+
+@task()
+def send_task_review_notification(task_node_id):
+    """Tell a task's assignees that the incident owner accepted or returned it."""
+    if not _mailing_enabled():
+        logger.warning(
+            "Email notification is disabled. Skipping task review email.",
+            task_node_id=str(task_node_id),
+        )
+        return
+    from core.models import TaskNode
+
+    try:
+        node = TaskNode.objects.select_related("task_template", "reviewed_by").get(
+            id=task_node_id
+        )
+    except TaskNode.DoesNotExist:
+        logger.error(f"TaskNode with id {task_node_id} not found")
+        return
+    template = node.task_template
+    emails = []
+    for actor in template.assigned_to.all():
+        emails.extend(actor.get_emails())
+    emails = list(dict.fromkeys(e for e in emails if e))
+    if not emails:
+        return
+
+    accepted = node.review_status == TaskNode.ReviewStatus.ACCEPTED
+    reviewer = str(node.reviewed_by) if node.reviewed_by else "The incident owner"
+    incident_names = ", ".join(i.name for i in template.incidents.all())
+    context = {
+        "task_name": template.name,
+        "task_template_id": str(template.id),
+        "reviewer_name": reviewer,
+        "incident_names": incident_names,
+        "decision_word": "accepted" if accepted else "returned",
+        "decision_sentence": "accepted it." if accepted else "returned it for more work.",
+        "comment": node.review_comment or "None",
+        "next_step": "No further action is needed."
+        if accepted
+        else "The task is back in progress: address the comment, then mark it completed again.",
+    }
+    detail_specs = [
+        ("name_label", template.name),
+        ("incident_label", incident_names),
+        ("decision_label", "Accepted" if accepted else "Returned"),
+        ("comment_label", node.review_comment or ""),
+        ("reviewer_label", reviewer),
+    ]
+    object_url = _assignment_url(f"task-templates/{template.id}")
+    for email in emails:
+        _deliver_assignment_email(
+            "task_review_result", context, detail_specs, object_url, email
+        )
+
+
 def send_security_exception_assignment_notification(exception_id, assigned_user_emails):
     """Notify newly-assigned SecurityException owners with a branded email."""
     logger.info(

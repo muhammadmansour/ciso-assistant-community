@@ -850,7 +850,17 @@
 														{:else if ISO_8601_REGEX.test(value) && (key === 'created_at' || key === 'updated_at' || key === 'expiry_date' || key === 'accepted_at' || key === 'rejected_at' || key === 'revoked_at' || key === 'eta' || key === 'timestamp' || key === 'reported_at' || key === 'discovered_on')}
 															{formatDateOrDateTime(value, getLocale())}
 														{:else if [true, false].includes(value)}
-															<span class="ml-4">{safeTranslate(value ?? '-')}</span>
+															<!-- Yes/No as a soft round icon instead of the ✅ / ❌ emoji -->
+															<span
+																class="ms-4 inline-flex h-5 w-5 items-center justify-center rounded-full ring-1 ring-inset {value
+																	? 'bg-emerald-100 text-emerald-700 ring-emerald-600/25'
+																	: 'bg-rose-100 text-rose-600 ring-rose-500/25'}"
+																title={value ? m.yes() : m.no()}
+																aria-label={value ? m.yes() : m.no()}
+																data-testid="boolean-cell"
+															>
+																<i class="fa-solid {value ? 'fa-check' : 'fa-xmark'} text-[9px]"></i>
+															</span>
 														{:else if key === 'progress'}
 															<span class="ml-9"
 																>{safeTranslate('percentageDisplay', { number: value })}</span

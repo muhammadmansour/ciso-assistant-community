@@ -74,15 +74,17 @@ async function safeJson<T>(p: Promise<Response>, fallback: T): Promise<T> {
 	}
 }
 
-export const load: PageServerLoad = async (event) => {
+// The dashboard data is streamed: the page renders at once with a skeleton,
+// and the API calls below run in parallel instead of one after another.
+async function loadDashboard(event: Parameters<PageServerLoad>[0]) {
 	const { fetch } = event;
 
-	const legislative = await fetchLegislativeUpdates(fetch, event).catch(() => ({
+	const legislativeP = fetchLegislativeUpdates(fetch, event).catch(() => ({
 		items: [] as LegislativeUpdate[],
 		upstreamStatus: 'error' as const
 	}));
 
-	const riskLevels = await safeJson<{
+	const riskLevelsP = safeJson<{
 		results: {
 			current: Array<{ name: string; value: number; color: string }>;
 			residual: Array<{ name: string; value: number; color: string }>;
@@ -92,24 +94,23 @@ export const load: PageServerLoad = async (event) => {
 		results: { current: [], residual: [] }
 	});
 
-	const scenarios = await safeJson<{ results: DashboardRiskScenario[]; count?: number }>(
+	const scenariosP = safeJson<{ results: DashboardRiskScenario[]; count?: number }>(
 		fetch(`${BASE_API_URL}/risk-scenarios/?page_size=1000`),
 		{ results: [] }
 	);
 
-	const qualificationsRaw = await safeJson<{
+	const qualificationsRawP = safeJson<{
 		results: { labels: string[]; values: number[] };
 	}>(fetch(`${BASE_API_URL}/risk-scenarios/qualifications_count/`), {
 		results: { labels: [], values: [] }
 	});
-	const qualifications = qualificationsRaw.results ?? { labels: [], values: [] };
 
-	const tprmMetrics = await safeJson<EntityAssessmentMetric[]>(
+	const tprmMetricsP = safeJson<EntityAssessmentMetric[]>(
 		fetch(`${BASE_API_URL}/entity-assessments/metrics/`),
 		[]
 	);
 
-	const policyPosture = await safeJson<PolicyPosture>(
+	const policyPostureP = safeJson<PolicyPosture>(
 		fetch(`${BASE_API_URL}/policies/posture/`),
 		{
 			total: 0,
@@ -121,12 +122,12 @@ export const load: PageServerLoad = async (event) => {
 		}
 	);
 
-	const policyFindings = await safeJson<PolicyOpenFindingsMetric[]>(
+	const policyFindingsP = safeJson<PolicyOpenFindingsMetric[]>(
 		fetch(`${BASE_API_URL}/policies/findings_metrics/`),
 		[]
 	);
 
-	const complianceList = await safeJson<{
+	const complianceListP = safeJson<{
 		results: Array<{
 			id: string;
 			name: string;
@@ -135,6 +136,27 @@ export const load: PageServerLoad = async (event) => {
 			due_date?: string | null;
 		}>;
 	}>(fetch(`${BASE_API_URL}/compliance-assessments/?page_size=500`), { results: [] });
+
+	const [
+		legislative,
+		riskLevels,
+		scenarios,
+		qualificationsRaw,
+		tprmMetrics,
+		policyPosture,
+		policyFindings,
+		complianceList,
+	] = await Promise.all([
+		legislativeP,
+		riskLevelsP,
+		scenariosP,
+		qualificationsRawP,
+		tprmMetricsP,
+		policyPostureP,
+		policyFindingsP,
+		complianceListP,
+	]);
+	const qualifications = qualificationsRaw.results ?? { labels: [], values: [] };
 
 	const frameworks: ComplianceFrameworkSummary[] = (() => {
 		const byFwk = new Map<
@@ -187,7 +209,6 @@ export const load: PageServerLoad = async (event) => {
 	})();
 
 	return {
-		title: m.recap(),
 		legislative: {
 			items: (legislative.items ?? []).slice(0, 5),
 			upstreamError: legislative.upstreamStatus === 'error',
@@ -201,4 +222,13 @@ export const load: PageServerLoad = async (event) => {
 		policyFindings,
 		frameworks
 	};
-};
+}
+
+export type RecapDashboard = Awaited<ReturnType<typeof loadDashboard>>;
+
+export const load: PageServerLoad = async (event) => ({
+	title: m.recap(),
+	titleIcon: 'fa-solid fa-chart-pie',
+	subtitle: m.recapSubtitle(),
+	dashboard: loadDashboard(event)
+});

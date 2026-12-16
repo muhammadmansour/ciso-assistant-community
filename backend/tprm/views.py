@@ -59,6 +59,7 @@ class EntityViewSet(BaseModelViewSet):
         "relationship",
         "relationship__name",
         "contracts",
+        "incidents",
         "country",
         "currency",
         "dora_entity_type",

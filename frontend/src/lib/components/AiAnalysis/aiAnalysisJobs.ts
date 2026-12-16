@@ -40,6 +40,8 @@ export interface AiAnalysisJob {
 	attempt: number;
 	maxAttempts: number;
 	retrying: boolean;
+	/** The analysis page shows the progress in its own side panel. */
+	panelAttached: boolean;
 }
 
 export const activeAiAnalysisJob = writable<AiAnalysisJob | null>(null);
@@ -193,6 +195,7 @@ function buildJobConfig(options: StartAiAnalysisJobOptions): Omit<
 	| 'attempt'
 	| 'maxAttempts'
 	| 'retrying'
+	| 'panelAttached'
 > {
 	const pagePath = getAnalysisPagePath(options.entityType, options.entityId);
 	switch (options.entityType) {
@@ -251,7 +254,8 @@ export function startAiAnalysisJob(options: StartAiAnalysisJobOptions) {
 		error: null,
 		attempt: 1,
 		maxAttempts: AI_ANALYSIS_MAX_ATTEMPTS,
-		retrying: false
+		retrying: false,
+		panelAttached: false
 	};
 
 	activeAiAnalysisJob.set(job);
@@ -378,7 +382,8 @@ async function runAnalysisFetch(job: AiAnalysisJob, requirementsCount: number) {
 			patchJob({
 				status: 'complete',
 				pendingResult: outcome.pendingResult ?? null,
-				showProgressModal: true,
+				// A side panel showing the progress shows the result itself.
+				showProgressModal: !get(activeAiAnalysisJob)?.panelAttached,
 				retrying: false
 			});
 			await invalidateAll();
@@ -418,6 +423,14 @@ function notifyError(job: AiAnalysisJob) {
 		type: 'error',
 		message: job.error || `AI analysis failed for ${job.entityLabel}`
 	});
+}
+
+/**
+ * Let the analysis page show the running job in its side panel (attached), or
+ * hand it back to the background indicator when the panel is closed.
+ */
+export function attachAnalysisPanel(attached: boolean) {
+	patchJob({ panelAttached: attached, showProgressModal: false });
 }
 
 export function dismissProgressModal() {
