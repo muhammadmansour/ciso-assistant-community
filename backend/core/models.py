@@ -7886,6 +7886,14 @@ class Finding(NameDescriptionMixin, FolderMixin, FilteringLabelMixin, ETADueDate
         related_name="findings",
         verbose_name=_("Requirement assessment"),
     )
+    incident = models.ForeignKey(
+        "Incident",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="findings",
+        verbose_name=_("Incident"),
+    )
     vulnerabilities = models.ManyToManyField(
         Vulnerability,
         verbose_name=_("Vulnerabilities"),

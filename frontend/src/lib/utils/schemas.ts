@@ -1117,6 +1117,7 @@ export const FindingSchema = z.object({
 	findings_assessment: z.string(),
 	requirement_node: z.string().uuid().optional().nullable(),
 	requirement_assessment: z.string().uuid().optional().nullable(),
+	incident: z.string().uuid().optional().nullable(),
 	severity: z.number().default(-1),
 	priority: z.number().optional().nullable(),
 	filtering_labels: z.string().optional().array().optional(),
