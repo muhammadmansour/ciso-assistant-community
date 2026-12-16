@@ -1,0 +1,17 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "backend",
+      "runtimeExecutable": "powershell",
+      "runtimeArgs": ["-NoProfile", "-Command", "cd backend; $env:DJANGO_DEBUG='True'; $env:CISO_ASSISTANT_URL='http://localhost:5173'; $env:ALLOWED_HOSTS='localhost,127.0.0.1'; .\\.venv\\Scripts\\python.exe manage.py migrate --noinput; .\\.venv\\Scripts\\python.exe manage.py runserver 0.0.0.0:8000"],
+      "port": 8000
+    },
+    {
+      "name": "frontend",
+      "runtimeExecutable": "powershell",
+      "runtimeArgs": ["-NoProfile", "-Command", "cd frontend; $env:PUBLIC_BACKEND_API_URL='http://localhost:8000/api'; $env:PUBLIC_BACKEND_API_EXPOSED_URL='http://localhost:5173/api'; pnpm run dev -- --port 5173 --strictPort"],
+      "port": 5173
+    }
+  ]
+}
