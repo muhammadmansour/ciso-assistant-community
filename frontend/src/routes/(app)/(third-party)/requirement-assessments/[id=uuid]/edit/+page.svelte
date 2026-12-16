@@ -49,6 +49,7 @@
 		type ModalStore
 	} from '$lib/components/Modals/stores';
 	import MarkdownRenderer from '$lib/components/MarkdownRenderer.svelte';
+	import { fade, fly } from 'svelte/transition';
 	import {
 		computeRequirementScoreAndResult,
 		formatScoreValue,
@@ -872,6 +873,47 @@
 		if (score >= 80) return 'text-emerald-600';
 		if (score >= 50) return 'text-amber-600';
 		return 'text-red-600';
+	}
+
+	// ── AI report presentation helpers ──
+	type Tone = 'good' | 'warn' | 'bad' | 'neutral';
+	const TONES: Record<Tone, { text: string; soft: string; border: string; icon: string }> = {
+		good: { text: 'text-emerald-700', soft: 'bg-emerald-100', border: 'border-emerald-200', icon: 'fa-circle-check' },
+		warn: { text: 'text-amber-700', soft: 'bg-amber-100', border: 'border-amber-200', icon: 'fa-circle-half-stroke' },
+		bad: { text: 'text-red-700', soft: 'bg-red-100', border: 'border-red-200', icon: 'fa-circle-xmark' },
+		neutral: { text: 'text-gray-600', soft: 'bg-gray-100', border: 'border-gray-200', icon: 'fa-circle-minus' }
+	};
+
+	// Muraji returns the status either as an English enum or as Arabic text.
+	function getStatusTone(status: unknown): Tone {
+		const s = String(status ?? '').toLowerCase().replace(/[_\s-]+/g, '');
+		if (!s) return 'neutral';
+		if (s.includes('partial') || s.includes('جزئ')) return 'warn';
+		if (s.includes('non') || s.includes('غير') || s.includes('عدم')) return 'bad';
+		if (s.includes('notapplicable') || s.includes('notassessed') || s.includes('ينطبق')) return 'neutral';
+		if (s.includes('compliant') || s.includes('ممتثل') || s.includes('متوافق')) return 'good';
+		return 'neutral';
+	}
+
+	function getStatusLabel(status: unknown): string | null {
+		if (status === undefined || status === null || status === '') return null;
+		const s = String(status).toLowerCase().replace(/[_\s-]+/g, '');
+		const labels: Record<string, () => string> = {
+			compliant: m.compliant,
+			partiallycompliant: m.partiallyCompliant,
+			noncompliant: m.nonCompliant,
+			notapplicable: m.notApplicable,
+			notassessed: m.notAssessed
+		};
+		return labels[s] ? labels[s]() : String(status);
+	}
+
+	function getQualityTone(quality: unknown): Tone {
+		const q = String(quality ?? '').toLowerCase();
+		if (!q) return 'neutral';
+		if (['good', 'strong', 'high', 'excellent', 'جيد', 'قوي', 'عال', 'ممتاز'].some((w) => q.includes(w))) return 'good';
+		if (['moderate', 'fair', 'medium', 'partial', 'متوسط', 'مقبول', 'جزئ'].some((w) => q.includes(w))) return 'warn';
+		return 'bad';
 	}
 
 	// Extract top-level scalar fields for the summary bar
@@ -2095,6 +2137,17 @@
 	{/snippet}
 </SuperForm>
 
+{#snippet reportSection(icon: string, title: string, count: number | null = null)}
+	<div class="mb-3 mt-8 flex items-center gap-3">
+		<i class="fa-solid {icon} text-sm text-[#005FA3]"></i>
+		<h4 class="text-sm font-semibold uppercase tracking-[0.08em] text-[#0A1628]">{title}</h4>
+		{#if count !== null}
+			<span class="rounded-full bg-[#0A1628]/[0.06] px-2 py-0.5 text-xs font-semibold text-[#0A1628]/70">{count}</span>
+		{/if}
+		<div class="h-px flex-1 bg-gray-200"></div>
+	</div>
+{/snippet}
+
 <!-- AI Analysis Modal -->
 {#if showAnalysisModal && selectedAnalysis}
 	{@const result = selectedAnalysis.result || selectedAnalysis}
@@ -2137,508 +2190,338 @@
 	{@const summaryText = getScalarField(result, 'summary') ?? getField(getField(result, 'overallAssessment') || {}, 'summary')}
 	{@const markdownText = result.text || result.content || result.message}
 
+	{@const statusTone = getStatusTone(complianceStatus)}
+	{@const statusLabel = getStatusLabel(complianceStatus)}
+	{@const qualityTone = getQualityTone(evidenceQuality)}
+	{@const scoreValue = typeof score === 'number' ? score : (score !== undefined && score !== null && !isNaN(Number(score)) ? Number(score) : null)}
+	{@const gapItems = getOrderedSections(result)
+		.filter(([k]) => k.toLowerCase().includes('gap'))
+		.flatMap(([, v]) => (Array.isArray(v) ? v : Array.isArray(v?.gaps) ? v.gaps : []))}
+	{@const totalFiles = appliedControls.reduce((n, ac) => n + (ac.fileNames?.length || 0), 0)}
+	{@const hasStructured = typeof result === 'object' && !markdownText}
+
 	<!-- svelte-ignore a11y_no_static_element_interactions -->
 	<div
-		class="fixed inset-0 z-50 flex items-center justify-center p-4"
+		class="fixed inset-0 z-50 flex justify-end"
 		onkeydown={(e) => e.key === 'Escape' && closeModal()}
 	>
 		<!-- Backdrop -->
 		<!-- svelte-ignore a11y_click_events_have_key_events -->
-		<div class="absolute inset-0 bg-black/50 backdrop-blur-sm" onclick={closeModal}></div>
-
-		<!-- Modal Content -->
 		<div
-			class="relative bg-white shadow-2xl overflow-hidden flex flex-col transition-all duration-300"
-			class:rounded-xl={!isModalExpanded}
-			class:w-full={isModalExpanded}
-			class:h-full={isModalExpanded}
-			class:max-w-4xl={!isModalExpanded}
-			class:max-h-[90vh]={!isModalExpanded}
-			class:inset-0={isModalExpanded}
-			class:absolute={isModalExpanded}
-			style={isModalExpanded ? 'max-width:100%;max-height:100%;border-radius:0;' : 'width:95vw;'}
+			class="absolute inset-0 bg-[#0A1628]/50 backdrop-blur-[2px]"
+			onclick={closeModal}
+			in:fade={{ duration: 200 }}
+		></div>
+
+		<!-- Report: a full-height side panel, 70% wide or full screen when expanded.
+		     It slides in from the end side (right in LTR, left in RTL). -->
+		<div
+			class="relative flex h-full flex-col overflow-hidden bg-[#F6F8FB] shadow-2xl ring-1 ring-black/5 transition-[width] duration-300 ease-out"
+			style="width: {isModalExpanded ? '100vw' : 'min(100vw, max(70vw, 640px))'};"
+			in:fly={{ x: (document.documentElement.dir === 'rtl' ? -1 : 1) * 480, duration: 280, opacity: 1 }}
+			role="dialog"
+			aria-modal="true"
+			aria-labelledby="ai-report-title"
+			data-testid="ai-report-modal"
 		>
-			<!-- Modal Header -->
-			<div class="flex items-center justify-between px-6 py-4 border-b border-gray-200 bg-gradient-to-r from-[#005FA3]/5 to-white shrink-0">
-				<div class="flex items-center gap-3">
-					<div class="p-2 bg-[#005FA3]/10 rounded-lg">
-						<i class="fa-solid fa-brain text-[#005FA3] text-lg"></i>
-					</div>
-					<div>
-						<h2 class="text-lg font-bold text-gray-800">{m.aiAnalysisReport()}</h2>
-						<p class="text-sm text-gray-500">
-							{data.requirement.ref_id} — {appliedControls.length} applied control{appliedControls.length !== 1 ? 's' : ''} analyzed
-							{#if selectedAnalysis?.created_at}
-								· {formatDate(selectedAnalysis.created_at)}
-							{/if}
-						</p>
-					</div>
-				</div>
-				<div class="flex items-center gap-1">
-					<button
-						type="button"
-						class="p-2 hover:bg-gray-100 rounded-lg transition-colors"
-						onclick={() => (isModalExpanded = !isModalExpanded)}
-						title={isModalExpanded ? 'Restore size' : 'Expand fullscreen'}
-					>
-						<i class="fa-solid {isModalExpanded ? 'fa-compress' : 'fa-expand'} text-gray-500 text-lg"></i>
-					</button>
-					<button
-						type="button"
-						class="p-2 hover:bg-gray-100 rounded-lg transition-colors"
-						onclick={closeModal}
-					>
-						<i class="fa-solid fa-xmark text-gray-500 text-lg"></i>
-					</button>
-				</div>
-			</div>
-
-			<!-- Modal Body -->
-			<div class="overflow-y-auto flex-1 p-6">
-				<!-- Summary Bar -->
-				<div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
-					<div class="bg-gray-50 rounded-lg p-4 text-center">
-						<p class="text-xs text-gray-500 uppercase tracking-wide mb-1">{m.score()}</p>
-						<p class="text-2xl font-bold {getScoreColor(typeof score === 'number' ? score : null)}">
-							{score ?? '—'}
-						</p>
-					</div>
-					<div class="bg-gray-50 rounded-lg p-4 text-center">
-						<p class="text-xs text-gray-500 uppercase tracking-wide mb-1">{m.compliance()}</p>
-						{#if complianceStatus}
-							<span class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium {getStatusColor(complianceStatus)}">
-								{complianceStatus}
-							</span>
-						{:else}
-							<p class="text-2xl font-bold text-gray-400">—</p>
-						{/if}
-					</div>
-					<div class="bg-gray-50 rounded-lg p-4 text-center">
-						<p class="text-xs text-gray-500 uppercase tracking-wide mb-1">{m.evidenceQualityPlain()}</p>
-						{#if evidenceQuality}
-							<span class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium
-								{evidenceQuality.toLowerCase() === 'good' || evidenceQuality.toLowerCase() === 'strong' ? 'text-green-700 bg-green-100' :
-								 evidenceQuality.toLowerCase() === 'moderate' || evidenceQuality.toLowerCase() === 'fair' ? 'text-yellow-700 bg-yellow-100' :
-								 'text-red-700 bg-red-100'}">
-								{evidenceQuality}
-							</span>
-						{:else}
-							<p class="text-2xl font-bold text-gray-400">—</p>
-						{/if}
-					</div>
-					<div class="bg-gray-50 rounded-lg p-4 text-center">
-						<p class="text-xs text-gray-500 uppercase tracking-wide mb-1">{m.appliedControlsHeading()}</p>
-						<p class="text-2xl font-bold text-gray-800">{appliedControls.length}</p>
-					</div>
-				</div>
-
-
-				<!-- Applied Controls Source Cards -->
-				{#if appliedControls.length > 0}
-					<div class="mb-6 border border-gray-200 rounded-lg overflow-hidden">
-						<div class="bg-gray-50 px-4 py-3 border-b border-gray-200">
-							<h4 class="font-semibold text-gray-700">
-								<i class="fa-solid fa-layer-group mr-2 text-[#005FA3]"></i>Evidence Sources
-							</h4>
+			<!-- Header -->
+			<header class="relative shrink-0 border-b border-gray-200 bg-gradient-to-b from-[#EEF4FA] to-white px-6 pt-5 pb-5 text-[#0A1628]">
+				<div class="pointer-events-none absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-[#005FA3] to-[#0A1628]"></div>
+				<div class="flex items-start justify-between gap-4">
+					<div class="flex min-w-0 items-start gap-4">
+						<div class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#005FA3]/10 ring-1 ring-[#005FA3]/20">
+							<i class="fa-solid fa-file-contract text-lg text-[#005FA3]"></i>
 						</div>
-						<div class="p-4 grid grid-cols-1 md:grid-cols-2 gap-3">
-							{#each appliedControls as ac}
-								<div class="flex items-center gap-3 p-3 bg-gray-50 rounded-lg border border-gray-100">
-									<div class="w-9 h-9 rounded-lg bg-[#005FA3]/10 flex items-center justify-center flex-shrink-0">
-										<i class="fa-solid fa-shield-halved text-[#005FA3] text-sm"></i>
+						<div class="min-w-0">
+							<p class="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#005FA3]">
+								{m.aiAnalysisReport()}
+							</p>
+							<h2 id="ai-report-title" class="mt-0.5 truncate text-lg font-semibold leading-snug" dir="auto">
+								<span class="font-mono text-gray-500">{data.requirement.ref_id}</span>
+								{#if data.requirement.name}
+									<span class="mx-1.5 text-gray-300">·</span>{data.requirement.name}
+								{/if}
+							</h2>
+							<div class="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-gray-500">
+								{#if selectedAnalysis?.created_at}
+									<span><i class="fa-regular fa-calendar me-1.5"></i>{formatDate(selectedAnalysis.created_at)}</span>
+								{/if}
+								<span><i class="fa-solid fa-shield-halved me-1.5"></i>{m.aiReportControlsCount({ count: appliedControls.length })}</span>
+								<span><i class="fa-regular fa-file-lines me-1.5"></i>{m.aiReportFilesCount({ count: totalFiles })}</span>
+							</div>
+						</div>
+					</div>
+					<div class="flex shrink-0 items-center gap-1">
+						<button
+							type="button"
+							class="rounded-lg p-2 text-gray-500 transition-colors hover:bg-gray-100 hover:text-gray-800"
+							onclick={() => (isModalExpanded = !isModalExpanded)}
+							title={isModalExpanded ? m.aiReportRestoreSize() : m.aiReportFullscreen()}
+							aria-label={isModalExpanded ? m.aiReportRestoreSize() : m.aiReportFullscreen()}
+						>
+							<i class="fa-solid {isModalExpanded ? 'fa-compress' : 'fa-expand'}"></i>
+						</button>
+						<button
+							type="button"
+							class="rounded-lg p-2 text-gray-500 transition-colors hover:bg-gray-100 hover:text-gray-800"
+							onclick={closeModal}
+							title={m.close()}
+							aria-label={m.close()}
+						>
+							<i class="fa-solid fa-xmark text-lg"></i>
+						</button>
+					</div>
+				</div>
+			</header>
+
+			<!-- Body -->
+			<div class="flex-1 overflow-y-auto px-6 py-6">
+				<!-- Verdict cards -->
+				<section class="grid grid-cols-2 gap-3 lg:grid-cols-4">
+					<!-- Compliance -->
+					<div class="col-span-2 flex items-center gap-4 rounded-xl border bg-white p-4 shadow-sm lg:col-span-1 {TONES[statusTone].border}">
+						<div class="flex h-11 w-11 shrink-0 items-center justify-center rounded-full {TONES[statusTone].soft}">
+							<i class="fa-solid {TONES[statusTone].icon} text-lg {TONES[statusTone].text}"></i>
+						</div>
+						<div class="min-w-0">
+							<p class="text-[11px] font-semibold uppercase tracking-wider text-gray-500">{m.compliance()}</p>
+							<p class="mt-0.5 text-base font-semibold leading-tight {TONES[statusTone].text}" dir="auto">
+								{statusLabel ?? '—'}
+							</p>
+						</div>
+					</div>
+
+					<!-- Score -->
+					<div class="flex items-center gap-4 rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
+						<div class="relative h-12 w-12 shrink-0">
+							<svg viewBox="0 0 36 36" class="h-12 w-12 -rotate-90">
+								<circle cx="18" cy="18" r="15.5" fill="none" stroke="#E5E9F0" stroke-width="3.5" />
+								{#if scoreValue !== null}
+									<circle
+										cx="18" cy="18" r="15.5" fill="none"
+										stroke="currentColor" stroke-width="3.5" stroke-linecap="round"
+										class={getScoreColor(scoreValue)}
+										stroke-dasharray="{Math.max(0, Math.min(100, scoreValue)) * 0.974} 97.4"
+									/>
+								{/if}
+							</svg>
+							<span class="absolute inset-0 flex items-center justify-center text-xs font-bold {getScoreColor(scoreValue)}">
+								{scoreValue ?? '—'}
+							</span>
+						</div>
+						<div>
+							<p class="text-[11px] font-semibold uppercase tracking-wider text-gray-500">{m.score()}</p>
+							<p class="mt-0.5 text-base font-semibold text-gray-900">
+								{#if scoreValue !== null}{scoreValue}<span class="text-sm font-normal text-gray-400"> / 100</span>{:else}—{/if}
+							</p>
+						</div>
+					</div>
+
+					<!-- Evidence quality -->
+					<div class="flex items-center gap-4 rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
+						<div class="flex h-11 w-11 shrink-0 items-center justify-center rounded-full {TONES[qualityTone].soft}">
+							<i class="fa-solid fa-magnifying-glass-chart {TONES[qualityTone].text}"></i>
+						</div>
+						<div class="min-w-0">
+							<p class="text-[11px] font-semibold uppercase tracking-wider text-gray-500">{m.evidenceQualityPlain()}</p>
+							<p class="mt-0.5 truncate text-base font-semibold capitalize {evidenceQuality ? TONES[qualityTone].text : 'text-gray-400'}" dir="auto">
+								{evidenceQuality ?? '—'}
+							</p>
+						</div>
+					</div>
+
+					<!-- Applied controls -->
+					<div class="flex items-center gap-4 rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
+						<div class="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#005FA3]/10">
+							<i class="fa-solid fa-shield-halved text-[#005FA3]"></i>
+						</div>
+						<div>
+							<p class="text-[11px] font-semibold uppercase tracking-wider text-gray-500">{m.appliedControlsHeading()}</p>
+							<p class="mt-0.5 text-base font-semibold text-gray-900">{appliedControls.length}</p>
+						</div>
+					</div>
+				</section>
+
+				<!-- Summary -->
+				{#if hasStructured && summaryText && typeof summaryText === 'string'}
+					{@render reportSection('fa-align-left', m.summary())}
+					<article class="rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
+						<p class="whitespace-pre-wrap text-[15px] leading-8 text-gray-800" dir="auto">{summaryText}</p>
+					</article>
+				{/if}
+
+				<!-- Free-text report (older analyses) -->
+				{#if markdownText && typeof markdownText === 'string'}
+					{@render reportSection('fa-file-lines', m.summary())}
+					<article class="prose prose-sm max-w-none rounded-xl border border-gray-200 bg-white p-5 text-gray-800 shadow-sm" dir="auto">
+						<MarkdownRenderer content={markdownText} />
+					</article>
+				{/if}
+
+				<!-- Gaps -->
+				{#if hasStructured}
+					{@render reportSection('fa-triangle-exclamation', m.aiReportGaps(), gapItems.length)}
+					{#if gapItems.length === 0}
+						<div class="flex items-center gap-3 rounded-xl border border-emerald-200 bg-emerald-50/60 p-4 text-sm text-emerald-800">
+							<i class="fa-solid fa-circle-check"></i>{m.noGapsIdentified()}
+						</div>
+					{:else}
+						<ol class="space-y-3">
+							{#each gapItems as item, idx}
+								{@const gTitle = typeof item === 'object' ? (getField(item, 'title') || getField(item, 'gapTitle') || getField(item, 'findingName')) : null}
+								{@const gRequirement = typeof item === 'object' ? (getField(item, 'requirement') || getField(item, 'requirement_text')) : null}
+								{@const gCurrentState = typeof item === 'object' ? (getField(item, 'currentState') || getField(item, 'current_state') || getField(item, 'currentStatus')) : null}
+								{@const gGap = typeof item === 'string' ? item : (getField(item, 'gap') || getField(item, 'description') || getField(item, 'text'))}
+								{@const gRec = typeof item === 'object' ? (getField(item, 'recommendation') || getField(item, 'action')) : null}
+								<li class="overflow-hidden rounded-xl border border-gray-200 border-s-4 border-s-amber-500 bg-white shadow-sm">
+									<div class="flex items-start gap-4 p-5">
+										<span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-amber-100 text-xs font-bold text-amber-800">
+											{idx + 1}
+										</span>
+										<div class="min-w-0 flex-1 space-y-3" dir="auto">
+											{#if gTitle}
+												<h5 class="font-semibold text-gray-900">{gTitle}</h5>
+											{/if}
+											{#if gGap}
+												<p class="text-[15px] leading-7 text-gray-800">{gGap}</p>
+											{/if}
+											{#if gRequirement || gCurrentState}
+												<dl class="grid gap-3 text-sm sm:grid-cols-2">
+													{#if gRequirement}
+														<div>
+															<dt class="text-[11px] font-semibold uppercase tracking-wider text-gray-500">{m.requirement()}</dt>
+															<dd class="mt-0.5 text-gray-700">{gRequirement}</dd>
+														</div>
+													{/if}
+													{#if gCurrentState}
+														<div>
+															<dt class="text-[11px] font-semibold uppercase tracking-wider text-gray-500">{m.currentStateLabel()}</dt>
+															<dd class="mt-0.5 text-gray-700">{gCurrentState}</dd>
+														</div>
+													{/if}
+												</dl>
+											{/if}
+											{#if gRec}
+												<div class="rounded-lg border border-[#005FA3]/15 bg-[#005FA3]/[0.04] p-3.5">
+													<p class="mb-1 text-[11px] font-semibold uppercase tracking-wider text-[#005FA3]">
+														<i class="fa-solid fa-lightbulb me-1.5"></i>{m.aiReportRecommendation()}
+													</p>
+													<p class="text-sm leading-6 text-gray-800">{gRec}</p>
+												</div>
+											{/if}
+										</div>
 									</div>
-									<div class="flex-1 min-w-0">
-										<p class="font-medium text-gray-800 text-sm truncate">{ac.name}</p>
-										<p class="text-xs text-gray-500">
-											{ac.evidenceCount} evidence{ac.evidenceCount !== 1 ? 's' : ''}
-											· {ac.fileNames?.length || 0} file{(ac.fileNames?.length || 0) !== 1 ? 's' : ''}
-											· <span class="capitalize">{(ac.status || '').replace(/_/g, ' ')}</span>
+									<div class="flex justify-end border-t border-gray-100 bg-gray-50/70 px-5 py-2.5">
+										<button
+											type="button"
+											class="inline-flex items-center gap-1.5 rounded-lg border border-[#0A1628]/15 bg-white px-3 py-1.5 text-xs font-semibold text-[#0A1628] transition-colors hover:border-[#0A1628] hover:bg-[#0A1628] hover:text-white"
+											onclick={() => openConvertGapToFindingModal(idx, gGap, gRec, gTitle)}
+										>
+											<i class="fa-solid fa-clipboard-list"></i>
+											{m.convertToFinding()}
+										</button>
+									</div>
+								</li>
+							{/each}
+						</ol>
+					{/if}
+				{/if}
+
+				<!-- Evidence sources -->
+				{#if appliedControls.length > 0}
+					{@render reportSection('fa-layer-group', m.aiReportEvidenceSources(), appliedControls.length)}
+					<div class="grid grid-cols-1 gap-3 md:grid-cols-2">
+						{#each appliedControls as ac}
+							<div class="rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
+								<div class="flex items-start gap-3">
+									<div class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#005FA3]/10">
+										<i class="fa-solid fa-shield-halved text-sm text-[#005FA3]"></i>
+									</div>
+									<div class="min-w-0 flex-1">
+										<p class="truncate text-sm font-semibold text-gray-900" dir="auto" title={ac.name}>{ac.name}</p>
+										<p class="mt-0.5 text-xs text-gray-500">
+											{m.aiReportEvidenceCount({ count: ac.evidenceCount || 0 })}
+											<span class="mx-1 text-gray-300">|</span>
+											{m.aiReportFilesCount({ count: ac.fileNames?.length || 0 })}
+											{#if ac.status}
+												<span class="mx-1 text-gray-300">|</span>
+												<span class="capitalize">{ac.status.replace(/_/g, ' ')}</span>
+											{/if}
 										</p>
-										{#if ac.fileNames && ac.fileNames.length > 0}
-											<div class="flex flex-wrap gap-1 mt-1">
-												{#each ac.fileNames as fname}
-													<span class="text-[10px] px-1.5 py-0.5 bg-white border border-gray-200 rounded text-gray-500 truncate max-w-[150px]">
-														<i class="fa-solid fa-file text-gray-400 mr-0.5"></i>{fname}
-													</span>
-												{/each}
-											</div>
-										{/if}
 									</div>
 								</div>
-							{/each}
-						</div>
-					</div>
-				{/if}
-
-				<!-- If AI returned a markdown text response, render it nicely -->
-				{#if markdownText && typeof markdownText === 'string'}
-					<div class="mb-6 border border-gray-200 rounded-lg overflow-hidden">
-						<div class="bg-gray-50 px-4 py-3 border-b border-gray-200">
-							<h4 class="font-semibold text-gray-700">
-								<i class="fa-solid fa-file-lines mr-2 text-[#005FA3]"></i>Analysis Report
-							</h4>
-						</div>
-						<div class="p-4 prose prose-sm max-w-none text-gray-700">
-							<MarkdownRenderer content={markdownText} />
-						</div>
-					</div>
-				{/if}
-
-				<!-- Structured sections (if response is JSON object) -->
-				{#if typeof result === 'object' && !markdownText}
-					{@const detailedAnalysis = getScalarField(result, 'detailedAnalysis', 'detailed_analysis', 'detailedanalysis')}
-
-					<!-- Summary text -->
-					{#if summaryText && typeof summaryText === 'string'}
-						<div class="mb-6 border border-gray-200 rounded-lg overflow-hidden">
-							<div class="bg-gray-50 px-4 py-3 border-b border-gray-200">
-								<h4 class="font-semibold text-gray-700">
-									<i class="fa-solid fa-clipboard-list mr-2"></i>Summary
-								</h4>
-							</div>
-							<div class="p-4">
-								<p class="text-gray-700 whitespace-pre-wrap">{summaryText}</p>
-							</div>
-						</div>
-					{/if}
-
-					<!-- Ordered sections: the report shows only Gaps (plus the summary bar,
-					     evidence sources and summary above). -->
-					{#each getOrderedSections(result).filter(([k]) => k.toLowerCase().includes('gap')) as [sectionKey, sectionValue]}
-						<div class="mb-6 border border-gray-200 rounded-lg overflow-hidden">
-							<div class="bg-gray-50 px-4 py-3 border-b border-gray-200">
-								<h4 class="font-semibold text-gray-700 capitalize">
-									{#if sectionKey.toLowerCase().includes('question')}
-										<i class="fa-solid fa-circle-question mr-2 text-[#005FA3]"></i>
-									{:else if sectionKey.toLowerCase().includes('gap')}
-										<i class="fa-solid fa-triangle-exclamation mr-2 text-orange-500"></i>
-									{:else if sectionKey.toLowerCase().includes('recommendation')}
-										<i class="fa-solid fa-lightbulb mr-2 text-amber-500"></i>
-									{:else if sectionKey.toLowerCase().includes('strength')}
-										<i class="fa-solid fa-circle-check mr-2 text-green-500"></i>
-									{:else if sectionKey.toLowerCase().includes('weakness')}
-										<i class="fa-solid fa-circle-xmark mr-2 text-red-500"></i>
-									{:else if sectionKey.toLowerCase().includes('finding')}
-										<i class="fa-solid fa-magnifying-glass mr-2 text-[#005FA3]"></i>
-									{:else if sectionKey.toLowerCase().includes('evidence')}
-										<i class="fa-solid fa-file-lines mr-2 text-[#005FA3]"></i>
-									{:else if sectionKey.toLowerCase().includes('assessment') || sectionKey.toLowerCase().includes('overall')}
-										<i class="fa-solid fa-gauge mr-2 text-[#005FA3]"></i>
-									{:else if sectionKey.toLowerCase().includes('control') || sectionKey.toLowerCase().includes('breakdown')}
-										<i class="fa-solid fa-shield-halved mr-2 text-[#005FA3]"></i>
-									{:else}
-										<i class="fa-solid fa-list mr-2 text-gray-500"></i>
-									{/if}
-									{sectionKey.replace(/_/g, ' ').replace(/([A-Z])/g, ' $1').trim()}
-								</h4>
-							</div>
-							<div class="p-4">
-								{#if typeof sectionValue === 'string'}
-									<p class="text-gray-700 whitespace-pre-wrap">{sectionValue}</p>
-
-								<!-- Question evaluation cards -->
-								{:else if (sectionKey.toLowerCase().includes('question') || sectionKey.toLowerCase().includes('answer')) && Array.isArray(sectionValue)}
-									{#if sectionValue.length === 0}
-										<p class="text-gray-400 italic">{m.noQuestionsEvaluated()}</p>
-									{:else}
-										<div class="space-y-4">
-											{#each sectionValue as item, idx}
-												{@const qNum = getField(item, 'questionNumber') || getField(item, 'number') || idx + 1}
-												{@const qText = getField(item, 'question') || getField(item, 'text') || getField(item, 'questionText')}
-												{@const qAnswer = getField(item, 'answer') || getField(item, 'answered') || getField(item, 'selectedChoice')}
-												{@const qSource = getField(item, 'source') || getField(item, 'sourceFile') || getField(item, 'appliedControl')}
-												{@const qJustification = getField(item, 'justification') || getField(item, 'explanation') || getField(item, 'notes') || getField(item, 'reasoning')}
-												{@const qEvidence = getField(item, 'evidence') || getField(item, 'evidenceFound') || getField(item, 'evidenceFile')}
-												{@const qConfidence = getField(item, 'confidence')}
-												<div class="border border-gray-200 rounded-lg overflow-hidden">
-													<div class="bg-[#005FA3]/5 px-4 py-2 border-b border-gray-200 flex items-center justify-between">
-														<span class="font-semibold text-[#005FA3] text-sm">
-															<i class="fa-solid fa-circle-question mr-1"></i>
-															Q{qNum}
-														</span>
-														{#if qConfidence !== undefined && qConfidence !== null}
-															<span class="text-xs font-medium px-2 py-0.5 rounded-full {Number(qConfidence) >= 0.8 ? 'bg-green-100 text-green-700' : Number(qConfidence) >= 0.5 ? 'bg-yellow-100 text-yellow-700' : 'bg-red-100 text-red-700'}">
-																Confidence: {Math.round(Number(qConfidence) * 100)}%
-															</span>
-														{/if}
-													</div>
-													<div class="p-4 space-y-3">
-														{#if qText}
-															<p class="text-gray-800 font-medium">{qText}</p>
-														{/if}
-														<div class="grid grid-cols-1 gap-3 text-sm">
-															{#if qAnswer !== undefined && qAnswer !== null}
-																<div class="flex items-start gap-2">
-																	<span class="font-medium text-gray-500 shrink-0 min-w-[100px]">Answer:</span>
-																	<span class="text-gray-800 font-semibold">{qAnswer}</span>
-																</div>
-															{/if}
-															{#if qSource}
-																<div class="flex items-start gap-2">
-																	<span class="font-medium text-gray-500 shrink-0 min-w-[100px]">Source:</span>
-																	<span class="text-gray-800">
-																		<i class="fa-solid fa-shield-halved text-[#005FA3]/50 mr-1"></i>
-																		{typeof qSource === 'object' ? JSON.stringify(qSource) : qSource}
-																	</span>
-																</div>
-															{/if}
-															{#if qEvidence}
-																<div class="flex items-start gap-2">
-																	<span class="font-medium text-gray-500 shrink-0 min-w-[100px]">Evidence:</span>
-																	<span class="text-gray-800">{typeof qEvidence === 'object' ? JSON.stringify(qEvidence) : qEvidence}</span>
-																</div>
-															{/if}
-														</div>
-														{#if qJustification}
-															<div class="bg-gray-50 rounded-md p-3 text-sm">
-																<span class="font-medium text-gray-500">Justification: </span>
-																<span class="text-gray-700">{qJustification}</span>
-															</div>
-														{/if}
-														<!-- Fallback: show remaining fields not already displayed -->
-														{#if typeof item === 'object'}
-														{@const shownKeys = new Set(['questionnumber', 'number', 'question', 'text', 'questiontext', 'answer', 'answered', 'selectedchoice', 'source', 'sourcefile', 'appliedcontrol', 'justification', 'explanation', 'notes', 'reasoning', 'evidence', 'evidencefound', 'evidencefile', 'confidence'])}
-														{#each Object.entries(item).filter(([k]) => !shownKeys.has(k.toLowerCase()) && !shouldHideKey(k)) as [k, v]}
-																<div class="flex items-start gap-2 text-sm">
-																	<span class="font-medium text-gray-500 shrink-0 min-w-[100px] capitalize">{k.replace(/_/g, ' ')}:</span>
-																	<span class="text-gray-700">{typeof v === 'object' ? JSON.stringify(stripHiddenKeys(v)) : v}</span>
-																</div>
-															{/each}
-														{/if}
-													</div>
-												</div>
-											{/each}
-										</div>
-									{/if}
-
-								<!-- Gaps cards -->
-								{:else if sectionKey.toLowerCase().includes('gap') && (Array.isArray(sectionValue) || (typeof sectionValue === 'object' && sectionValue !== null && Array.isArray(sectionValue.gaps)))}
-									{@const gapItems = Array.isArray(sectionValue) ? sectionValue : (sectionValue.gaps || [])}
-									{#if gapItems.length === 0}
-										<p class="text-gray-400 italic">{m.noGapsIdentified()}</p>
-									{:else}
-										<div class="space-y-3">
-											{#each gapItems as item, idx}
-												{@const gTitle = typeof item === 'object' ? (getField(item, 'title') || getField(item, 'gapTitle') || getField(item, 'findingName')) : null}
-												{@const gRequirement = typeof item === 'object' ? (getField(item, 'requirement') || getField(item, 'requirement_text')) : null}
-												{@const gCurrentState = typeof item === 'object' ? (getField(item, 'currentState') || getField(item, 'current_state') || getField(item, 'currentStatus')) : null}
-												{@const gGap = typeof item === 'string' ? item : (getField(item, 'gap') || getField(item, 'description') || getField(item, 'text'))}
-												{@const gRec = typeof item === 'object' ? (getField(item, 'recommendation') || getField(item, 'action')) : null}
-												<div class="border border-orange-200 rounded-lg overflow-hidden">
-													<div class="bg-orange-50 px-4 py-2 border-b border-orange-200">
-														<span class="font-semibold text-orange-800 text-sm">
-															<i class="fa-solid fa-triangle-exclamation mr-1"></i>
-															{#if gTitle}{gTitle}{:else}Gap {idx + 1}{/if}
-														</span>
-													</div>
-													<div class="p-4 space-y-3 text-sm">
-														{#if gRequirement}
-															<div>
-																<span class="font-medium text-gray-500">Requirement:</span>
-																<p class="text-gray-800 mt-0.5">{gRequirement}</p>
-															</div>
-														{/if}
-														{#if gCurrentState}
-															<div>
-																<span class="font-medium text-gray-500">{m.currentStateLabel()}</span>
-																<p class="text-gray-800 mt-0.5">{gCurrentState}</p>
-															</div>
-														{/if}
-														{#if gGap}
-															<div>
-																<span class="font-medium text-orange-700">Gap:</span>
-																<p class="text-gray-800 font-medium mt-0.5">{gGap}</p>
-															</div>
-														{/if}
-														{#if gRec}
-															<div class="bg-[#005FA3]/5 rounded-md p-3 border border-[#005FA3]/10">
-																<span class="font-medium text-[#005FA3]"><i class="fa-solid fa-lightbulb mr-1"></i>Recommendation: </span>
-																<span class="text-gray-800">{gRec}</span>
-															</div>
-														{/if}
-														<div class="flex justify-end pt-1">
-															<button
-																type="button"
-																class="btn btn-sm rounded-lg bg-[#0A1628] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#1a2740]"
-																onclick={() => openConvertGapToFindingModal(idx, gGap, gRec, gTitle)}
-															>
-																<i class="fa-solid fa-clipboard-list mr-1"></i>
-																{m.convertToFinding()}
-															</button>
-														</div>
-													</div>
-												</div>
-											{/each}
-										</div>
-									{/if}
-
-								<!-- typicalEvidenceCheck: structured cards -->
-								{:else if sectionKey.toLowerCase() === 'typicalevidencecheck' && Array.isArray(sectionValue)}
-									{#if sectionValue.length === 0}
-										<p class="text-gray-400 italic">{m.noEvidenceItemsChecked()}</p>
-									{:else}
-										<div class="space-y-3">
-											{#each sectionValue as item, idx}
-												{@const eItem = getField(item, 'typicalEvidence') || getField(item, 'evidenceItem') || getField(item, 'evidence_item') || getField(item, 'typical_evidence') || getField(item, 'name')}
-												{@const eStatus = getField(item, 'status')}
-												{@const eFoundIn = getField(item, 'foundIn')}
-												{@const eDetails = getField(item, 'details')}
-												{@const statusLower = (eStatus || '').toLowerCase()}
-												{@const isPartial = statusLower.includes('partial') || statusLower.includes('جزئ')}
-												{@const isNotFound = !isPartial && (statusLower.includes('غير') || statusLower.includes('not ') || statusLower.includes('missing') || statusLower.includes('absent') || statusLower.includes('not_found') || statusLower.includes('notfound'))}
-												{@const isFound = !isPartial && !isNotFound && (statusLower.includes('found') || statusLower.includes('موجود') || statusLower.includes('present') || statusLower.includes('available') || statusLower.includes('متوفر'))}
-												<div class="border border-gray-200 rounded-lg overflow-hidden">
-													<div class="flex items-center justify-between px-4 py-2 border-b border-gray-100 {isFound ? 'bg-green-50' : isPartial ? 'bg-yellow-50' : 'bg-red-50'}">
-														<span class="font-semibold text-sm text-gray-800">
-															<i class="fa-solid fa-file-lines mr-1"></i>
-															E{idx + 1}
-														</span>
-														{#if eStatus}
-															<span class="text-xs font-medium px-2 py-0.5 rounded-full {isFound ? 'bg-green-100 text-green-700' : isPartial ? 'bg-yellow-100 text-yellow-700' : 'bg-red-100 text-red-700'}">
-																{eStatus}
-															</span>
-														{/if}
-													</div>
-													<div class="p-4 space-y-2 text-sm">
-														{#if eItem}
-															<p class="text-gray-800 font-medium">{eItem}</p>
-														{/if}
-														{#if eFoundIn}
-															<div class="flex items-start gap-2">
-																<span class="font-medium text-gray-500 shrink-0">Found In:</span>
-																<span class="text-gray-800">{eFoundIn}</span>
-															</div>
-														{/if}
-														{#if eDetails}
-															<div class="bg-gray-50 rounded-md p-3">
-																<span class="font-medium text-gray-500">Details: </span>
-																<span class="text-gray-700">{eDetails}</span>
-															</div>
-														{/if}
-													</div>
-												</div>
-											{/each}
-										</div>
-									{/if}
-
-								<!-- Strengths / Weaknesses / Recommendations / Findings (string arrays) -->
-								{:else if Array.isArray(sectionValue)}
-									{#if sectionValue.length === 0}
-										<p class="text-gray-400 italic">{m.noItems()}</p>
-									{:else}
-										<ul class="space-y-2">
-											{#each sectionValue as item}
-												{#if typeof item === 'string'}
-													<li class="flex items-start gap-2">
-														{#if sectionKey.toLowerCase().includes('strength')}
-															<i class="fa-solid fa-circle-check text-green-500 mt-1 text-sm shrink-0"></i>
-														{:else if sectionKey.toLowerCase().includes('weakness')}
-															<i class="fa-solid fa-circle-xmark text-red-500 mt-1 text-sm shrink-0"></i>
-														{:else if sectionKey.toLowerCase().includes('recommendation')}
-															<i class="fa-solid fa-arrow-right text-amber-500 mt-1 text-sm shrink-0"></i>
-														{:else}
-															<i class="fa-solid fa-circle text-gray-400 mt-1.5 text-[6px] shrink-0"></i>
-														{/if}
-														<span class="text-gray-700">{item}</span>
-													</li>
-												{:else if typeof item === 'object' && item !== null}
-													<li class="bg-gray-50 rounded-lg p-3 border border-gray-100">
-														{#each Object.entries(item).filter(([k]) => !shouldHideKey(k)) as [k, v]}
-															<div class="mb-1">
-																<span class="font-medium text-gray-600 capitalize">{k.replace(/_/g, ' ')}:</span>
-																<span class="text-gray-700 ml-1">{typeof v === 'object' ? JSON.stringify(stripHiddenKeys(v)) : v}</span>
-															</div>
-														{/each}
-													</li>
-												{:else}
-													<li class="text-gray-700">{JSON.stringify(stripHiddenKeys(item))}</li>
-												{/if}
-											{/each}
-										</ul>
-									{/if}
-
-							<!-- Object section (overallAssessment, etc.) -->
-							{:else if typeof sectionValue === 'object' && sectionValue !== null}
-								<div class="space-y-2">
-									{#each Object.entries(sectionValue).filter(([k]) => !shouldHideKey(k)) as [k, v]}
-										<div class="flex items-start gap-2">
-											<span class="font-medium text-gray-600 capitalize min-w-[140px] shrink-0">{k.replace(/_/g, ' ').replace(/([A-Z])/g, ' $1').trim()}:</span>
-												{#if typeof v === 'string'}
-													<span class="text-gray-700">{v}</span>
-												{:else}
-													<pre class="text-sm text-gray-700 bg-gray-50 rounded p-2 flex-1 overflow-x-auto">{JSON.stringify(stripHiddenKeys(v), null, 2)}</pre>
-												{/if}
-											</div>
+								{#if ac.fileNames && ac.fileNames.length > 0}
+									<ul class="mt-3 space-y-1.5 border-t border-gray-100 pt-3">
+										{#each ac.fileNames as fname}
+											<li class="flex items-center gap-2 text-xs text-gray-600" title={fname}>
+												<i class="fa-regular fa-file-lines shrink-0 text-gray-400"></i>
+												<span class="truncate" dir="auto">{fname}</span>
+											</li>
 										{/each}
-									</div>
-
-								{:else}
-									<p class="text-gray-700">{JSON.stringify(stripHiddenKeys(sectionValue))}</p>
+									</ul>
 								{/if}
 							</div>
-						</div>
-					{/each}
+						{/each}
+					</div>
+				{/if}
 
-					<!-- Fallback: if no sections were rendered, show raw -->
-					{#if getOrderedSections(result).length === 0 && !summaryText && !detailedAnalysis}
-						{@const displayResult = stripHiddenKeys(Object.fromEntries(
-							Object.entries(result).filter(([k]) => !metadataKeys.has(k) && !metadataKeys.has(k.toLowerCase()))
-						))}
-						<div class="bg-gray-50 rounded-lg p-4 border border-gray-200">
-							<pre class="whitespace-pre-wrap text-gray-700 text-sm">{JSON.stringify(displayResult, null, 2)}</pre>
-						</div>
-					{/if}
+				<!-- Fallback: nothing recognisable, show the raw result -->
+				{#if hasStructured && getOrderedSections(result).length === 0 && !summaryText}
+					{@const displayResult = stripHiddenKeys(Object.fromEntries(
+						Object.entries(result).filter(([k]) => !metadataKeys.has(k) && !metadataKeys.has(k.toLowerCase()))
+					))}
+					<div class="mt-6 rounded-xl border border-gray-200 bg-white p-4">
+						<pre class="whitespace-pre-wrap text-sm text-gray-700">{JSON.stringify(displayResult, null, 2)}</pre>
+					</div>
 				{/if}
 			</div>
 
-			<!-- Modal Footer -->
-			<div class="flex items-center gap-3 px-6 py-4 border-t border-gray-200 bg-gray-50 shrink-0">
-				<button
-					type="button"
-					class="btn bg-[#005FA3] text-white shadow-sm font-semibold
-						disabled:opacity-50 disabled:cursor-not-allowed transition-all duration-200
-						{isApplyingResults ? 'hover:bg-[#005FA3]' : 'hover:bg-[#004d85]'}"
-				disabled={isApplyingResults}
-				onclick={() => {
-						const id = selectedAnalysis?.id || null;
-						applyResults(id);
-					}}
-				>
-					{#if isApplyingResults}
-						<i class="fa-solid fa-circle-notch fa-spin mr-2"></i>
-						Applying...
-					{:else}
-						<i class="fa-solid fa-wand-magic-sparkles mr-2"></i>
-						Apply Results
+			<!-- Footer -->
+			<footer class="shrink-0 border-t border-gray-200 bg-white px-6 py-4">
+				<div class="flex flex-wrap items-center gap-3">
+					<p class="flex items-center gap-2 text-xs text-gray-500">
+						<i class="fa-solid fa-circle-info text-gray-400"></i>{m.aiReportDisclaimer()}
+					</p>
+					<div class="flex-1"></div>
+					{#if applyError}
+						<span class="text-xs text-red-600">{applyError}</span>
 					{/if}
-				</button>
-				<button
-					type="button"
-					class="btn bg-amber-500 hover:bg-amber-600 text-white shadow-sm font-semibold
-						disabled:opacity-50 disabled:cursor-not-allowed transition-all duration-200"
-					disabled={isApplyingResults || isAnalyzing}
-					onclick={() => {
-						reanalysisPrompt = '';
-						showReanalysisModal = true;
-					}}
-				>
-					<i class="fa-solid fa-rotate mr-2"></i>
-					Re-Analyze
-				</button>
-				{#if applyError}
-					<span class="text-red-600 text-xs">{applyError}</span>
-				{/if}
-				<div class="flex-1"></div>
-				<button
-					type="button"
-					class="btn preset-filled-surface-200-800
-						disabled:opacity-50 disabled:cursor-not-allowed transition-all duration-200"
-					disabled={isApplyingResults}
-					onclick={closeModal}
-				>
-					Close
-				</button>
-			</div>
+					<button
+						type="button"
+						class="inline-flex items-center rounded-lg px-4 py-2 text-sm font-medium text-gray-600 transition-colors hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-50"
+						disabled={isApplyingResults}
+						onclick={closeModal}
+					>
+						{m.close()}
+					</button>
+					<button
+						type="button"
+						class="inline-flex items-center gap-2 rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-semibold text-gray-700 shadow-sm transition-colors hover:border-gray-400 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50"
+						disabled={isApplyingResults || isAnalyzing}
+						onclick={() => {
+							reanalysisPrompt = '';
+							showReanalysisModal = true;
+						}}
+					>
+						<i class="fa-solid fa-rotate"></i>
+						{m.reAnalyze()}
+					</button>
+					<button
+						type="button"
+						class="inline-flex items-center gap-2 rounded-lg bg-[#005FA3] px-4 py-2 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-[#004d85] disabled:cursor-not-allowed disabled:opacity-60"
+						disabled={isApplyingResults}
+						onclick={() => applyResults(selectedAnalysis?.id || null)}
+					>
+						{#if isApplyingResults}
+							<i class="fa-solid fa-circle-notch fa-spin"></i>
+							{m.aiReportApplying()}
+						{:else}
+							<i class="fa-solid fa-check-double"></i>
+							{m.aiReportApplyResults()}
+						{/if}
+					</button>
+				</div>
+			</footer>
 		</div>
 	</div>
 {/if}

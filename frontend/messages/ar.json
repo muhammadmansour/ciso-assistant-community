@@ -5211,5 +5211,16 @@
 	"exportAllLevels": "جميع المستويات",
 	"exportLevel": "المستوى {level}",
 	"exportFormatZip": "ZIP (ملفات الأدلة)",
-	"exportWordWholeOnly": "يغطي تقرير Word التقييم كاملًا دائمًا، لذا لا يتاح عند تحديد أقسام."
+	"exportWordWholeOnly": "يغطي تقرير Word التقييم كاملًا دائمًا، لذا لا يتاح عند تحديد أقسام.",
+	"aiReportControlsCount": "الضوابط المطبّقة: {count}",
+	"aiReportFilesCount": "الملفات: {count}",
+	"aiReportEvidenceCount": "الأدلة: {count}",
+	"aiReportFullscreen": "ملء الشاشة",
+	"aiReportRestoreSize": "استعادة الحجم",
+	"aiReportGaps": "الفجوات",
+	"aiReportRecommendation": "التوصية",
+	"aiReportEvidenceSources": "مصادر الأدلة",
+	"aiReportDisclaimer": "تقييم مُولَّد بالذكاء الاصطناعي، يُرجى مراجعته قبل اعتماده على المتطلب.",
+	"aiReportApplyResults": "اعتماد النتائج",
+	"aiReportApplying": "جارٍ الاعتماد…"
 }

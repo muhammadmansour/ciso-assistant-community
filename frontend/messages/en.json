@@ -5224,5 +5224,16 @@
 	"exportAllLevels": "All levels",
 	"exportLevel": "Level {level}",
 	"exportFormatZip": "ZIP (evidence files)",
-	"exportWordWholeOnly": "The Word report always covers the whole assessment, so it is not offered for selected sections."
+	"exportWordWholeOnly": "The Word report always covers the whole assessment, so it is not offered for selected sections.",
+	"aiReportControlsCount": "Applied controls: {count}",
+	"aiReportFilesCount": "Files: {count}",
+	"aiReportEvidenceCount": "Evidence: {count}",
+	"aiReportFullscreen": "Full screen",
+	"aiReportRestoreSize": "Restore size",
+	"aiReportGaps": "Gaps",
+	"aiReportRecommendation": "Recommendation",
+	"aiReportEvidenceSources": "Evidence sources",
+	"aiReportDisclaimer": "AI-generated assessment. Review before applying it to the requirement.",
+	"aiReportApplyResults": "Apply results",
+	"aiReportApplying": "Applying…"
 }
