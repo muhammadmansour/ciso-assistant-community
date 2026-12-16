@@ -16,6 +16,7 @@
 	import type { ActionData, PageData } from './$types';
 	import TreeViewItemContent from './TreeViewItemContent.svelte';
 	import TreeViewItemLead from './TreeViewItemLead.svelte';
+	import ExportScopeModal from './ExportScopeModal.svelte';
 
 	import Anchor from '$lib/components/Anchor/Anchor.svelte';
 	import CreateModal from '$lib/components/Modals/CreateModal.svelte';
@@ -231,7 +232,8 @@
 					hasParentNode,
 					showDocumentationScore: data.compliance_assessment.show_documentation_score,
 					hidden,
-					selectedStatus
+					selectedStatus,
+					onExportSection: openExportScope
 				},
 				lead: TreeViewItemLead,
 				leadProps: {
@@ -431,6 +433,14 @@
 	let compliance_assessment_donut_values = $derived(donutData);
 
 	let exportPopupOpen = $state(false);
+	let exportScopeOpen = $state(false);
+	let exportScopeUrn: string | null = $state(null);
+
+	function openExportScope(urn: string | null = null) {
+		exportPopupOpen = false;
+		exportScopeUrn = urn;
+		exportScopeOpen = true;
+	}
 	let filterPopupOpen = $state(false);
 
 	run(() => {
@@ -1040,6 +1050,7 @@
 								<a data-sveltekit-reload href="/compliance-assessments/{data.compliance_assessment.id}/export/pdf" class="block px-4 py-2 text-sm text-gray-600 hover:bg-gray-50 hover:text-gray-900 transition-colors">... {m.asPDF()}</a>
 							{/if}
 							<a data-sveltekit-reload href="/compliance-assessments/{data.compliance_assessment.id}/export" class="block px-4 py-2 text-sm text-gray-600 hover:bg-gray-50 hover:text-gray-900 transition-colors">... {m.asZIP()}</a>
+							<button type="button" data-testid="export-sections-button" class="block w-full text-start px-4 py-2 text-sm text-[#005FA3] hover:bg-gray-50 transition-colors" onclick={() => openExportScope()}><i class="fa-solid fa-sitemap me-1"></i>{m.exportSectionsEllipsis()}</button>
 							{#if !page.data.user.is_third_party}
 								<div class="border-t border-gray-100 my-1"></div>
 								<p class="block px-4 py-2 text-sm font-medium text-gray-800">{m.actionPlan()}</p>
@@ -1285,3 +1296,12 @@
 		</div>
 	</dialog>
 {/if}
+
+<ExportScopeModal
+	open={exportScopeOpen}
+	assessmentId={data.compliance_assessment.id}
+	tree={data.tree}
+	isThirdParty={page.data.user.is_third_party}
+	initialUrn={exportScopeUrn}
+	onClose={() => (exportScopeOpen = false)}
+/>
