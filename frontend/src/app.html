@@ -9,36 +9,32 @@
 		<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@200;300;400;500;600;700;800;900&display=swap" rel="stylesheet">
 		%sveltekit.head%
 		<style>
+			/* Sidebar scrollbar: a faint light thumb on the navy, brand blue on hover */
 			.scrollbar {
 				overflow-y: scroll;
-				scrollbar-color: #694998 transparent;
+				scrollbar-color: rgb(255 255 255 / 0.16) transparent;
 				scrollbar-width: thin;
 			}
 
+			.scrollbar:hover {
+				scrollbar-color: rgb(0 119 204 / 0.75) transparent;
+			}
+
 			.scrollbar::-webkit-scrollbar {
-				margin-top: 22px;
-				margin-bottom: 22px;
-				width: 3px;
-				height: 20px;
+				width: 6px;
 			}
 
 			.scrollbar::-webkit-scrollbar-track {
-				margin-top: 22px;
-				margin-bottom: 22px;
-				border-radius: 100vh;
 				background: transparent;
 			}
 
 			.scrollbar::-webkit-scrollbar-thumb {
-				margin-top: 22px;
-				margin-bottom: 22px;
-				background: #694998;
+				background: rgb(255 255 255 / 0.16);
 				border-radius: 100vh;
-				border: 10px solid #2f2a89;
 			}
 
 			.scrollbar::-webkit-scrollbar-thumb:hover {
-				background: #563c81;
+				background: rgb(0 119 204 / 0.75);
 			}
 		</style>
 	</head>
