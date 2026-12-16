@@ -13107,6 +13107,7 @@ class FindingFilterSet(GenericFilterSet):
             "severity": ["exact"],
             "priority": ["exact"],
             "findings_assessment": ["exact"],
+            "incident": ["exact"],
             "requirement_node": ["exact"],
             "filtering_labels": ["exact"],
             "applied_controls": ["exact"],
@@ -13255,6 +13256,8 @@ class FindingViewSet(BaseModelViewSet):
 class IncidentViewSet(ExportMixin, BaseModelViewSet):
     model = Incident
     search_fields = ["name", "description", "ref_id"]
+    # Raising a finding edits the incident; nobody adds an incident through it.
+    permission_overrides = {"findings_binder": "change_incident"}
     filterset_fields = [
         "folder",
         "status",
@@ -13377,6 +13380,51 @@ class IncidentViewSet(ExportMixin, BaseModelViewSet):
             )
 
         return super().perform_update(serializer)
+
+    @action(detail=True, methods=["post"], url_path="findings-binder")
+    def findings_binder(self, request, pk=None):
+        """Return the incident's findings follow-up, creating it on first use."""
+        incident = self.get_object()
+        if not RoleAssignment.is_access_allowed(
+            user=request.user,
+            perm=Permission.objects.get(codename="add_finding"),
+            folder=incident.folder,
+        ):
+            raise PermissionDenied(
+                {"folder": "You do not have permission to add a finding here"}
+            )
+        binder = (
+            FindingsAssessment.objects.filter(source_object_id=incident.id)
+            .order_by("created_at")
+            .first()
+        )
+        created = binder is None
+        if created:
+            if not RoleAssignment.is_access_allowed(
+                user=request.user,
+                perm=Permission.objects.get(codename="add_findingsassessment"),
+                folder=incident.folder,
+            ):
+                raise PermissionDenied(
+                    {"folder": "You do not have permission to add a follow-up here"}
+                )
+            binder = FindingsAssessment.objects.create(
+                name=str(_("%(incident)s (findings)")) % {"incident": incident.name},
+                folder=incident.folder,
+                category=FindingsAssessment.Category.SELF_IDENTIFIED,
+                description=str(_("Findings raised from incident %(incident)s"))
+                % {"incident": incident.name},
+                source_object_id=incident.id,
+            )
+        elif binder.is_locked:
+            return Response(
+                {"error": "The incident's follow-up is locked"},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        return Response(
+            {"id": str(binder.id), "name": binder.name, "created": created},
+            status=status.HTTP_201_CREATED if created else status.HTTP_200_OK,
+        )
 
     @action(detail=True, methods=["get"], name="Corrective actions of the incident")
     def corrective_actions(self, request, pk):

@@ -30,6 +30,7 @@
 	import MarkdownRenderer from '$lib/components/MarkdownRenderer.svelte';
 
 	import { canPerformAction } from '$lib/utils/access-control';
+	import { getModelInfo } from '$lib/utils/crud';
 	import {
 		getModalStore,
 		type ModalComponent,
@@ -41,6 +42,10 @@
 	import ModelTable from '$lib/components/ModelTable/ModelTable.svelte';
 	import CorrectiveActionReviews from '$lib/components/Incidents/CorrectiveActionReviews.svelte';
 	import { getListViewFields } from '$lib/utils/table';
+	import { defaults } from 'sveltekit-superforms';
+	import { FindingSchema } from '$lib/utils/schemas';
+	import { getFlash } from 'sveltekit-flash-message';
+	import { page as pageStore } from '$app/stores';
 
 	interface Props {
 		data: PageData;
@@ -218,6 +223,59 @@
 		featureFlags: page.data?.featureflags
 	}).body.filter((v: string) => v !== 'incidents');
 
+	// Findings raised from this incident live in its own follow-up, created on
+	// first use; the finding keeps a link back to the incident.
+	const findingsModel = data.relatedModels['findings'];
+	const findingsFields = getListViewFields({
+		key: 'findings',
+		featureFlags: page.data?.featureflags
+	}).body.filter((v: string) => v !== 'incident');
+	const flash = getFlash(pageStore);
+	let raisingFinding = $state(false);
+
+	async function modalRaiseFinding(): Promise<void> {
+		if (raisingFinding) return;
+		raisingFinding = true;
+		try {
+			const res = await fetch(`/incidents/${data.data.id}/findings-binder`, {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: '{}'
+			});
+			if (!res.ok) {
+				const body = await res.json().catch(() => ({}));
+				const detail = body?.message || body?.error || body?.folder || '';
+				flash.set({
+					type: 'error',
+					message: `${m.anErrorOccurred()} (${res.status})${detail ? `: ${detail}` : ''}`
+				});
+				return;
+			}
+			const binder = await res.json();
+			const modalComponent: ModalComponent = {
+				ref: CreateModal,
+				props: {
+					form: defaults(
+						{
+							findings_assessment: binder.id,
+							incident: data.data.id,
+							owner: (data.data.owners ?? []).map((o: { id: string }) => o.id),
+							status: 'identified'
+						},
+						zod(FindingSchema)
+					),
+					formAction: '/findings?/create',
+					model: findingsModel ?? getModelInfo('findings'),
+					debug: false
+				}
+			};
+			activeTab = 'findings';
+			modalStore.trigger({ type: 'component', component: modalComponent, title: m.raiseFinding() });
+		} finally {
+			raisingFinding = false;
+		}
+	}
+
 	function modalCreateTask(): void {
 		const modalComponent: ModalComponent = {
 			ref: CreateModal,
@@ -387,6 +445,14 @@
 						<span class="badge preset-tonal-secondary ms-1">{tasksModel.table.body.length}</span>
 					{/if}
 				</Tabs.Control>
+				{#if findingsModel?.table}
+					<Tabs.Control value="findings">
+						<i class="fa-solid fa-magnifying-glass-chart me-2"></i>{m.findings()}
+						{#if findingsModel.table.body?.length > 0}
+							<span class="badge preset-tonal-secondary ms-1">{findingsModel.table.body.length}</span>
+						{/if}
+					</Tabs.Control>
+				{/if}
 				{#each linkTabs as t (t.urlModel)}
 					<Tabs.Control value={t.urlModel}>
 						<i class="fa-solid {t.icon} me-2"></i>{t.label}
@@ -505,6 +571,30 @@
 						</ModelTable>
 					{/if}
 				</Tabs.Panel>
+				{#if findingsModel?.table}
+					<Tabs.Panel value="findings">
+						<ModelTable
+							baseEndpoint={`/findings?incident=${data.data.id}`}
+							source={findingsModel.table}
+							deleteForm={findingsModel.deleteForm}
+							URLModel="findings"
+							fields={findingsFields}
+							disableCreate={!canEditObject}
+						>
+							{#snippet addButton()}
+								{#if canEditObject}
+									<button
+										class="btn bg-[#0A1628] text-white hover:bg-[#1a2740] shadow-sm self-end my-auto"
+										data-testid="raise-finding-button"
+										disabled={raisingFinding}
+										onclick={modalRaiseFinding}
+										><i class="fa-solid {raisingFinding ? 'fa-spinner fa-spin' : 'fa-flag'} me-2"></i>{m.raiseFinding()}</button
+									>
+								{/if}
+							{/snippet}
+						</ModelTable>
+					</Tabs.Panel>
+				{/if}
 				{#each linkTabs as t (t.urlModel)}
 					<Tabs.Panel value={t.urlModel}>
 						<ModelTable

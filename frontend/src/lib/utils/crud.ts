@@ -1969,6 +1969,7 @@ export const URL_MODEL_MAP: ModelMap = {
 			{ field: 'findings_assessment', urlModel: 'findings-assessments' },
 			{ field: 'applied_controls', urlModel: 'applied-controls' },
 			{ field: 'requirement_assessment', urlModel: 'requirement-assessments' },
+			{ field: 'incident', urlModel: 'incidents' },
 			{ field: 'evidences', urlModel: 'evidences' }
 		],
 		reverseForeignKeyFields: [
@@ -2020,6 +2021,8 @@ export const URL_MODEL_MAP: ModelMap = {
 		reverseForeignKeyFields: [
 			{ field: 'incident', urlModel: 'timeline-entries' },
 			{ field: 'incidents', urlModel: 'task-templates' },
+			// Raised from the incident page into the incident's follow-up
+			{ field: 'incident', urlModel: 'findings' },
 			// Linked from the incident form; listed read-only on the incident page
 			{
 				field: 'incidents',
